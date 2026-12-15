@@ -9,11 +9,8 @@ public final class GameModes {
     private GameModes() {}
 
     public static final List<GameMode> ALL = Collections.unmodifiableList(Arrays.asList(
-            new ClassicMode(),
-            new ObstacleMode(),
-            new NemesisMode(),
-            new FreeForAllMode(),
-            new PortalsMode(),
-            new FogMode()
+            new EndlessMode(),
+            new FogMode(),
+            new FreeForAllMode()
     ));
 }

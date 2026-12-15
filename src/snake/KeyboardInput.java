@@ -18,9 +18,17 @@ public class KeyboardInput extends KeyAdapter {
 
         switch (controller.getState()) {
             case MENU:
-                int index = key - KeyEvent.VK_1;
-                if (index >= 0 && index < GameModes.ALL.size()) {
-                    controller.startGame(GameModes.ALL.get(index));
+                if (key == KeyEvent.VK_N) {
+                    controller.toggleNemesis();
+                } else if (key == KeyEvent.VK_P) {
+                    controller.togglePortals();
+                } else if (key == KeyEvent.VK_W) {
+                    controller.toggleWrap();
+                } else {
+                    int index = key - KeyEvent.VK_1;
+                    if (index >= 0 && index < GameModes.ALL.size()) {
+                        controller.startGame(GameModes.ALL.get(index));
+                    }
                 }
                 break;
 

@@ -13,7 +13,7 @@ public class ScoreBoard {
     private static final Path BEST_FILE = Paths.get("best_scores.txt");
 
     private final Properties bests = new Properties();
-    private GameMode mode;
+    private String key = "";   // mode id plus the active toggles: every combination has its own best
     private int score;
 
     public ScoreBoard() {
@@ -22,27 +22,24 @@ public class ScoreBoard {
 
     public int getScore() { return score; }
 
-    /** Best score of the current mode. */
-    public int getBest() { return getBest(mode); }
-
-    public int getBest(GameMode m) {
-        if (m == null) return 0;
+    /** Best score of the current mode and toggle combination. */
+    public int getBest() {
         try {
-            return Integer.parseInt(bests.getProperty(m.id(), "0").trim());
+            return Integer.parseInt(bests.getProperty(key, "0").trim());
         } catch (NumberFormatException e) {
             return 0;
         }
     }
 
-    public void reset(GameMode mode) {
-        this.mode = mode;
+    public void reset(String key) {
+        this.key = key;
         score = 0;
     }
 
     public void add(int points) {
         score += points;
         if (score > getBest()) {
-            bests.setProperty(mode.id(), String.valueOf(score));
+            bests.setProperty(key, String.valueOf(score));
             save();
         }
     }
@@ -58,7 +55,7 @@ public class ScoreBoard {
 
     private void save() {
         try (OutputStream out = Files.newOutputStream(BEST_FILE)) {
-            bests.store(out, "Best score per game mode");
+            bests.store(out, "Best score per game mode and toggle combination");
         } catch (IOException e) {
             e.printStackTrace();
         }

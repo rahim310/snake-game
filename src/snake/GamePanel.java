@@ -5,8 +5,11 @@ import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import javax.swing.JPanel;
+import javax.swing.Timer;
 
 public class GamePanel extends JPanel {
+
+    private static final int FRAME_MS = 10;   // redraw interval: the snakes glide between two game ticks
 
     private final GameController controller;
     private final Renderer renderer = new Renderer(new Assets());
@@ -23,6 +26,7 @@ public class GamePanel extends JPanel {
         addMouseMotionListener(mouse);
 
         controller.goToMenu();
+        new Timer(FRAME_MS, e -> repaint()).start();
     }
 
     private void refresh() {
@@ -35,6 +39,6 @@ public class GamePanel extends JPanel {
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
         renderer.render((Graphics2D) g, controller.getGame(), controller.getPopup(),
-                controller.getState() != GameState.MENU, controller.getCountdown());
+                controller.getState() != GameState.MENU, controller.getCountdown(), controller.getMenuSnake());
     }
 }

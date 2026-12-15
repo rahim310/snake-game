@@ -15,6 +15,9 @@ public class Game {
 
     private static final int POINTS_PER_FOOD = 10;
     private static final int MAX_BUFFERED_MOVES = 2;
+    private static final int EARLY_OBSTACLES = 10;       // each of the first 10 foods eaten adds one obstacle...
+    private static final int FOODS_PER_LATE_OBSTACLE = 2; // ...after that it takes this many foods for one more
+    private static final int MAX_OBSTACLES = 25;
     private static final int OBSTACLE_SAFE_RADIUS = 3;   // no obstacle spawns this close to the head
     private static final int RIVAL_LENGTH = 3;
     private static final int RIVAL_RESPAWN_TICKS = 20;   // how long a rival stays dead (if the mode respawns them)
@@ -25,20 +28,48 @@ public class Game {
     private static final int PORTAL_EDGE_MARGIN = 1;     // portals never sit on the outermost cells
     private static final int PORTAL_MIN_SEPARATION = 8;  // the two portals of a pair are at least this far apart
     private static final int PORTAL_SAFE_RADIUS = 3;     // no portal spawns this close to the head
+    private static final int PORTAL_MOVE_EVERY_FOODS = 5; // the portals jump to new cells after this many apples
 
-    // Last-snake-standing AI skill per slot: 0 red (smartest), 1 gold, 2 purple (dumbest).
-    private static final int[] BATTLE_SLOPPINESS = { 4, 10, 16 };        // random noise on every move's score
-    private static final int[] BATTLE_MISTAKE_PERCENT = { 4, 12, 22 };   // chance per tick of a random move
+    private static final int FOOD_MIN_SEPARATION = 10;   // with 2+ foods on the map, a new one spawns at least this many steps from the others (if there is room)
+    private static final int GOLDEN_FOOD_PERCENT = 10;   // chance that a food which spawns is golden instead of normal
+    private static final int POINTS_PER_GOLDEN_FOOD = 25;
+    private static final int GOLDEN_FOOD_GROWTH = 2;     // cells the snake grows when it eats a golden food
+    private static final int BAD_FOOD_PERCENT = 15;      // chance per apple eaten that a bad food appears with the new apple
+    private static final int POINTS_LOST_BAD_FOOD = 15;  // eating a bad food costs this many points (the score never goes below 0)
+
+    // The menu toggles.
+    private static final int NEMESIS_RIVALS = 1;         // Nemesis: one rival that races the player for food...
+    private static final int NEMESIS_FOOD = 2;           // ...and two foods on the map
+    private static final int PORTAL_PAIRS = 2;           // Portals: this many pairs
+
+    // ---- AI skill: the numbers to change to make the snakes smarter or dumber ----
+
+    // Nemesis (the rival that races you for food). One food step is worth 20 points to its brain.
+    private static final int NEMESIS_SLOPPINESS = 30;        // 0 = exact. ~20-40 = detours, 60+ = wanders
+    private static final int NEMESIS_MISTAKE_PERCENT = 12;   // chance per tick of a random safe move
+
+    // Free For All, per slot: 0 red (smartest), 1 gold, 2 purple (dumbest). Ticks are 150 ms.
+    private static final int[] BATTLE_SLOPPINESS = { 40, 70, 100 };       // noise on every move's score
+    private static final int[] BATTLE_MISTAKE_PERCENT = { 12, 24, 36 };    // chance per tick of a random SAFE move
+    private static final int[] BATTLE_BLUNDER_PERCENT = { 6, 12, 24 };      // chance per tick of a random move that can KILL it
 
     private final ScoreBoard scoreBoard = new ScoreBoard();
     private final Deque<Direction> inputQueue = new ArrayDeque<>();
     private final Set<Point> obstacles = new HashSet<>();
-    private final List<Point> foods = new ArrayList<>();
+    private final List<Point> foods = new ArrayList<>();          // every food on the map, golden ones included
+    private final Set<Point> goldenFoods = new HashSet<>();       // the cells in foods that are golden
+    private final List<Point> badFoods = new ArrayList<>();
     private final List<Point[]> portals = new ArrayList<>();
     private final Rectangle arena = new Rectangle();   // the cells that are still floor, in grid coordinates
     private final Random random = new Random();
 
     private GameMode mode;
+    private int foodCount;     // the mode's food count, raised by the Nemesis toggle
+    private int portalPairs;   // from the Portals toggle
+    private boolean wrap;      // from the Wrap toggle: the grid edges are connected
+    private int foodsEaten;    // by the player: decides the number of obstacles
+    private int foodsSincePortalMove;
+    private boolean portalMoveDue;   // the portals must move as soon as the player's body is out of them
     private Snake snake;
     private Snake[] rivals = new Snake[0];   // a slot is null while its snake is dead
     private int[] rivalRespawnTicks = new int[0];
@@ -47,40 +78,68 @@ public class Game {
     private int placement;
 
     public Game() {
-        reset(GameModes.ALL.get(0));
+        reset(GameModes.ALL.get(0), new Options());
     }
 
-    public void reset(GameMode mode) {
+    /** Starts a new game in the given mode. The toggles in options are ignored by modes that do not accept them. */
+    public void reset(GameMode mode, Options options) {
         this.mode = mode;
+
+        boolean nemesis = mode.acceptsToggles() && options.isNemesis();
+        boolean portalsOn = mode.acceptsToggles() && options.isPortals();
+        boolean wrapOn = mode.acceptsToggles() && options.isWrap();
+        int rivalCount = mode.rivalCount() + (nemesis ? NEMESIS_RIVALS : 0);
+        foodCount = nemesis ? Math.max(mode.foodCount(), NEMESIS_FOOD) : mode.foodCount();
+        portalPairs = portalsOn ? PORTAL_PAIRS : 0;
+        wrap = wrapOn;
+
         snake = new Snake(Layout.COLS / 2, Layout.ROWS / 2, 3);
-        rivals = new Snake[mode.rivalCount()];
-        rivalRespawnTicks = new int[mode.rivalCount()];
+        rivals = new Snake[rivalCount];
+        rivalRespawnTicks = new int[rivalCount];
         arena.setBounds(0, 0, Layout.COLS, Layout.ROWS);
         ticksToShrink = mode.shrinkEveryTicks();
         won = false;
         placement = 0;
+        foodsEaten = 0;
+        foodsSincePortalMove = 0;
+        portalMoveDue = false;
         inputQueue.clear();
         obstacles.clear();
         foods.clear();
+        goldenFoods.clear();
+        badFoods.clear();
         portals.clear();
-        scoreBoard.reset(mode);
+
+        // Every mode and toggle combination keeps its own best score.
+        scoreBoard.reset(mode.id() + (nemesis ? "+nemesis" : "") + (portalsOn ? "+portals" : "")
+                + (wrapOn ? "+wrap" : ""));
 
         placePortals();
+        refreshObstacles();
         for (int i = 0; i < rivals.length; i++) spawnRival(i);
         fillFood();
     }
 
     public GameMode getMode() { return mode; }
 
+    /** True if the grid edges are connected (Wrap toggle): the renderer needs it to draw snakes across an edge. */
+    public boolean isWrap() { return wrap; }
+
     public Snake getSnake() { return snake; }
 
-    /** Number of AI slots in this mode. */
+    /** Number of AI slots in this game. */
     public int getRivalSlots() { return rivals.length; }
 
     /** The AI snake in this slot, or null if it is dead right now. */
     public Snake getRival(int slot) { return rivals[slot]; }
 
     public List<Point> getFoods() { return Collections.unmodifiableList(foods); }
+
+    /** The foods that are golden (a subset of getFoods()): worth more points and they grow the snake twice. */
+    public Set<Point> getGoldenFoods() { return Collections.unmodifiableSet(goldenFoods); }
+
+    /** Bad foods: eating one costs points. There is at most one at a time, and it goes away with the next apple. */
+    public List<Point> getBadFoods() { return Collections.unmodifiableList(badFoods); }
 
     public Set<Point> getObstacles() { return Collections.unmodifiableSet(obstacles); }
 
@@ -136,10 +195,12 @@ public class Game {
             snake.setDirection(inputQueue.pollFirst());
         }
 
-        Point next = snake.nextHead();
+        Point next = wrapped(snake.nextHead());
         Point exit = portalExit(next);
         if (exit != null) next = exit;   // the head comes out of the other portal
         boolean eating = foods.contains(next);
+        boolean golden = eating && goldenFoods.contains(next);
+        boolean eatingBad = badFoods.contains(next);
 
         if (!arena.contains(next) || hitsRival(next) || obstacles.contains(next) || snake.hitsBody(next, eating)) {
             // A fatal turn never happens on screen: keep the head facing the way the body goes,
@@ -150,15 +211,37 @@ public class Game {
         }
 
         if (eating) {
-            snake.grow();
+            growBy(snake, golden);
         }
         snake.moveTo(next);
 
         if (eating) {
             foods.remove(next);
-            scoreBoard.add(POINTS_PER_FOOD);
+            goldenFoods.remove(next);
+            scoreBoard.add(golden ? POINTS_PER_GOLDEN_FOOD : POINTS_PER_FOOD);
+            foodsEaten++;
+            badFoods.clear();   // the old bad food goes away with the apple, then a new one may appear
             fillFood();
-            mode.onFoodEaten(this);
+            refreshObstacles();
+
+            if (portalPairs > 0 && ++foodsSincePortalMove >= PORTAL_MOVE_EVERY_FOODS) {
+                foodsSincePortalMove = 0;
+                portalMoveDue = true;
+            }
+            maybeSpawnBadFood();
+        }
+
+        if (eatingBad) {
+            badFoods.remove(next);
+            scoreBoard.add(-Math.min(POINTS_LOST_BAD_FOOD, scoreBoard.getScore()));
+        }
+
+        // The portals wait until no part of the body is still on the way through one: the renderer
+        // needs the portals where they were to draw that part of the body.
+        if (portalMoveDue && !bodyCrossesPortal()) {
+            portalMoveDue = false;
+            portals.clear();
+            placePortals();
         }
 
         // The rivals move after the player, so they see the player's new position and never run into it.
@@ -183,19 +266,38 @@ public class Game {
             return false;
         }
 
-        return mode.foodCount() == 0 || !foods.isEmpty();
+        return foodCount == 0 || !foods.isEmpty();
     }
 
-    public void clearObstacles() {
+    /** Makes the snake grow for the food it just ate: one cell, or GOLDEN_FOOD_GROWTH for a golden one. */
+    private void growBy(Snake s, boolean golden) {
+        int cells = golden ? GOLDEN_FOOD_GROWTH : 1;
+        for (int i = 0; i < cells; i++) s.grow();
+    }
+
+    /**
+     * Rebuilds the obstacles on random free cells away from the head. One per food for the first
+     * EARLY_OBSTACLES foods, then one per FOODS_PER_LATE_OBSTACLE foods, or the mode's starting
+     * amount if that is more. Runs at the start and after every apple.
+     */
+    private void refreshObstacles() {
         obstacles.clear();
+
+        int earned = foodsEaten <= EARLY_OBSTACLES
+                ? foodsEaten
+                : EARLY_OBSTACLES + (foodsEaten - EARLY_OBSTACLES) / FOODS_PER_LATE_OBSTACLE;
+        int count = Math.max(mode.startObstacles(), Math.min(MAX_OBSTACLES, earned));
+        for (int i = 0; i < count; i++) {
+            if (!spawnObstacle()) break;
+        }
     }
 
     /** Puts one obstacle on a random free cell away from the head. Returns false if there is no room. */
-    public boolean spawnObstacle() {
+    private boolean spawnObstacle() {
         Point head = snake.getHead();
         List<Point> candidates = new ArrayList<>();
         for (Point p : freeCells()) {
-            int dist = Math.max(Math.abs(p.x - head.x), Math.abs(p.y - head.y));
+            int dist = chebyshev(p.x, p.y, head.x, head.y);
             if (dist > OBSTACLE_SAFE_RADIUS) {
                 candidates.add(p);
             }
@@ -204,6 +306,16 @@ public class Game {
 
         obstacles.add(candidates.get(random.nextInt(candidates.size())));
         return true;
+    }
+
+    /** With a small chance, puts a bad food on a completely random free cell. */
+    private void maybeSpawnBadFood() {
+        if (random.nextInt(100) >= BAD_FOOD_PERCENT) return;
+
+        List<Point> free = freeCells();
+        if (!free.isEmpty()) {
+            badFoods.add(free.get(random.nextInt(free.size())));
+        }
     }
 
     private void updateRivals() {
@@ -227,11 +339,38 @@ public class Game {
 
             Snake rival = rivals[i];
             rival.setDirection(d);
-            boolean eating = foods.remove(rival.nextHead());
-            if (eating) rival.grow();
-            rival.move();
+            Point next = wrapped(rival.nextHead());
+
+            // A blunder: the AI picked a direction that runs into something. It dies there.
+            if (rivalCrashes(rival, next)) {
+                if (mode.battle()) {
+                    Snake killer = snakeAt(next, rival);
+                    if (killer != null) killer.grow();   // running into a body counts as a kill for its owner
+                }
+                killRival(i);
+                continue;
+            }
+
+            boolean eating = foods.remove(next);
+            if (eating) growBy(rival, goldenFoods.remove(next));
+            rival.moveTo(next);
             if (eating) fillFood();
         }
+    }
+
+    /** True if the rival would die by moving its head onto next. Its own tail does not count: it moves away. */
+    private boolean rivalCrashes(Snake rival, Point next) {
+        return !arena.contains(next) || obstacles.contains(next)
+                || snakeAt(next, rival) != null || rival.hitsBody(next, false);
+    }
+
+    /** Another snake (the player or a living rival, not except) that has a body cell on p, or null. */
+    private Snake snakeAt(Point p, Snake except) {
+        if (snake != except && snake.occupies(p)) return snake;
+        for (Snake r : rivals) {
+            if (r != null && r != except && r.occupies(p)) return r;
+        }
+        return null;
     }
 
     /** The snake whose body sits next to the victim's head and blocks it: the one that gets the kill. */
@@ -240,7 +379,7 @@ public class Game {
         for (Direction d : Direction.values()) {
             if (d.isOpposite(victim.getDirection())) continue;
 
-            Point p = new Point(head.x + d.dx, head.y + d.dy);
+            Point p = wrapped(new Point(head.x + d.dx, head.y + d.dy));
             if (snake.occupies(p)) return snake;
             for (Snake r : rivals) {
                 if (r != null && r != victim && r.occupies(p)) return r;
@@ -251,6 +390,7 @@ public class Game {
 
     private Direction chooseRivalMove(int slot) {
         Snake rival = rivals[slot];
+        Set<Point> blocked = blockedForRivals();
         if (mode.battle()) {
             List<Snake> others = new ArrayList<>();
             others.add(snake);
@@ -258,10 +398,25 @@ public class Game {
                 if (j != slot && rivals[j] != null) others.add(rivals[j]);
             }
             int skill = slot % BATTLE_SLOPPINESS.length;
-            return BattleAI.choose(rival, others, obstacles, arena, canShrink(),
-                    BATTLE_SLOPPINESS[skill], BATTLE_MISTAKE_PERCENT[skill]);
+            return BattleAI.choose(rival, others, blocked, arena, canShrink(),
+                    BATTLE_SLOPPINESS[skill], BATTLE_MISTAKE_PERCENT[skill], BATTLE_BLUNDER_PERCENT[skill]);
         }
-        return RivalAI.choose(rival, snake, foods, obstacles);   // races the player for food
+        // Races the player for food. In fog of war it only sees as far as the player does.
+        return RivalAI.choose(rival, snake, foods, blocked,
+                NEMESIS_SLOPPINESS, NEMESIS_MISTAKE_PERCENT, mode.fogRadius(), wrap);
+    }
+
+    /** What the AI snakes treat as solid: the obstacles, the bad foods, and the portals (only the player can use those). */
+    private Set<Point> blockedForRivals() {
+        if (portals.isEmpty() && badFoods.isEmpty()) return obstacles;
+
+        Set<Point> blocked = new HashSet<>(obstacles);
+        blocked.addAll(badFoods);
+        for (Point[] pair : portals) {
+            blocked.add(pair[0]);
+            blocked.add(pair[1]);
+        }
+        return blocked;
     }
 
     private void killRival(int slot) {
@@ -326,13 +481,37 @@ public class Game {
         return dy >= 0 ? Direction.DOWN : Direction.UP;
     }
 
-    private static int chebyshev(int x1, int y1, int x2, int y2) {
-        return Math.max(Math.abs(x1 - x2), Math.abs(y1 - y2));
+    /** Chessboard distance between two cells. With wrap, going around the edge counts if it is shorter. */
+    private int chebyshev(int x1, int y1, int x2, int y2) {
+        int dx = Math.abs(x1 - x2);
+        int dy = Math.abs(y1 - y2);
+        if (wrap) {
+            dx = Math.min(dx, Layout.COLS - dx);
+            dy = Math.min(dy, Layout.ROWS - dy);
+        }
+        return Math.max(dx, dy);
     }
 
-    /** Places the mode's portal pairs. Both cells of a pair are far apart and away from the head. */
+    /** Number of steps between two cells if nothing was in the way. With wrap, going around the edge counts if it is shorter. */
+    private int steps(Point a, Point b) {
+        int dx = Math.abs(a.x - b.x);
+        int dy = Math.abs(a.y - b.y);
+        if (wrap) {
+            dx = Math.min(dx, Layout.COLS - dx);
+            dy = Math.min(dy, Layout.ROWS - dy);
+        }
+        return dx + dy;
+    }
+
+    /** Where a head stepping onto p really ends up: with wrap, past one edge means in on the opposite one. */
+    private Point wrapped(Point p) {
+        if (!wrap) return p;
+        return new Point(Math.floorMod(p.x, Layout.COLS), Math.floorMod(p.y, Layout.ROWS));
+    }
+
+    /** Places the portal pairs. Both cells of a pair are far apart and away from the head. */
     private void placePortals() {
-        for (int pair = 0; pair < mode.portalPairs(); pair++) {
+        for (int pair = 0; pair < portalPairs; pair++) {
             Point a = randomPortalCell(null);
             Point b = a == null ? null : randomPortalCell(a);
             if (a != null && b != null) {
@@ -365,18 +544,58 @@ public class Game {
         return null;
     }
 
-    /** Tops the map up to the mode's food count. */
+    /** True while the player's body has a jump in it: some part of it went through a portal and has not come out yet. */
+    private boolean bodyCrossesPortal() {
+        Point previous = null;
+        for (Point p : snake.getBody()) {
+            if (previous != null && steps(previous, p) != 1) return true;
+            previous = p;
+        }
+        // The tail is still drawn gliding out of the portal for one more step.
+        Point oldTail = snake.getPreviousTail();
+        return oldTail != null && steps(previous, oldTail) > 1;
+    }
+
+    /** Tops the map up to the food count. Each new food has a small chance to be golden. */
     private void fillFood() {
-        while (foods.size() < mode.foodCount()) {
+        while (foods.size() < foodCount) {
             List<Point> free = freeCells();
             if (free.isEmpty()) return;
-            foods.add(free.get(random.nextInt(free.size())));
+
+            Point cell = pickFoodCell(free);
+            foods.add(cell);
+            if (random.nextInt(100) < GOLDEN_FOOD_PERCENT) goldenFoods.add(cell);
         }
+    }
+
+    /**
+     * A random free cell that is at least FOOD_MIN_SEPARATION steps from every food already on the map.
+     * If no cell is that far, the one that is farthest from the nearest food.
+     */
+    private Point pickFoodCell(List<Point> free) {
+        if (foods.isEmpty()) return free.get(random.nextInt(free.size()));
+
+        List<Point> far = new ArrayList<>();
+        Point farthest = null;
+        int farthestDist = -1;
+        for (Point p : free) {
+            int nearest = Integer.MAX_VALUE;
+            for (Point f : foods) {
+                nearest = Math.min(nearest, steps(p, f));
+            }
+            if (nearest >= FOOD_MIN_SEPARATION) far.add(p);
+            if (nearest > farthestDist) {
+                farthestDist = nearest;
+                farthest = p;
+            }
+        }
+        return far.isEmpty() ? farthest : far.get(random.nextInt(far.size()));
     }
 
     private boolean isFree(Point p) {
         if (!arena.contains(p)) return false;
-        if (snake.occupies(p) || obstacles.contains(p) || foods.contains(p) || portalExit(p) != null) return false;
+        if (snake.occupies(p) || obstacles.contains(p) || foods.contains(p) || badFoods.contains(p)
+                || portalExit(p) != null) return false;
         for (Snake r : rivals) {
             if (r != null && r.occupies(p)) return false;
         }

@@ -7,7 +7,9 @@ import java.util.Deque;
 public class Snake {
     private final Deque<Point> body = new ArrayDeque<>();
     private Direction direction = Direction.RIGHT;
-    private boolean growPending = false;
+    private int growPending = 0;   // how many more cells the snake still has to grow (a golden apple gives 2)
+    private Point previousTail;    // where the tail was before the last step (for smooth drawing)
+    private long movedAt;          // System.nanoTime() of the last step, 0 = has not moved yet
 
     /** A snake facing right: the head is at (startCol, startRow) and the body trails to its left. */
     public Snake(int startCol, int startRow, int length) {
@@ -32,35 +34,49 @@ public class Snake {
 
     public int length() { return body.size(); }
 
+    /** Where the tail was before the last step, or null if the snake has not moved. */
+    public Point getPreviousTail() { return previousTail; }
+
+    /** How far the drawing of the last step has got: 0 = just started, 1 = finished. */
+    public float stepProgress(int stepMs) {
+        if (movedAt == 0) return 1f;
+        return Math.min(1f, (System.nanoTime() - movedAt) / (stepMs * 1_000_000f));
+    }
+
     public Point nextHead() {
         Point h = body.peekFirst();
         return new Point(h.x + direction.dx, h.y + direction.dy);
     }
 
-    public void grow() { growPending = true; }
+    /** Grows the snake by one cell. Call it twice to grow by two. */
+    public void grow() { growPending++; }
 
     public void move() {
         moveTo(nextHead());
     }
 
-    /** Puts the head on the given cell (not necessarily next to the old head: portals) and drops the tail. */
+    /** Puts the head on the given cell (not necessarily next to the old head: portals) and drops the tail, unless it is growing. */
     public void moveTo(Point newHead) {
+        previousTail = body.peekLast();
         body.addFirst(newHead);
-        if (growPending) {
-            growPending = false;
+        if (growPending > 0) {
+            growPending--;
         } else {
             body.removeLast();
         }
+        movedAt = System.nanoTime();
     }
 
     public boolean occupies(Point p) {
         return body.contains(p);
     }
 
+    /** True if p is on the body. The tail does not count when it is about to move away (it stays if the snake is growing). */
     public boolean hitsBody(Point p, boolean growing) {
         Point tail = body.peekLast();
+        boolean tailStays = growing || growPending > 0;
         for (Point c : body) {
-            if (c.equals(p) && (growing || c != tail)) {
+            if (c.equals(p) && (tailStays || c != tail)) {
                 return true;
             }
         }

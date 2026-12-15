@@ -3,8 +3,8 @@ package snake;
 /** Classic play, but you only see the area around your head. */
 public class FogMode implements GameMode {
 
-    private static final int TICK_MS = 150;
-    private static final int VISIBLE_CELLS = 4;
+    private static final int TICK_MS = 160;
+    private static final int VISIBLE_CELLS = 6;
 
     @Override
     public String id() { return "fog"; }

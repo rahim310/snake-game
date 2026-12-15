@@ -42,6 +42,8 @@ public class Assets {
 
     public final BufferedImage background;
     public final BufferedImage apple;
+    public final BufferedImage goldenApple;
+    public final BufferedImage badApple;
     public final BufferedImage obstacle;
     public final Skin player;
     public final Skin[] rivals;
@@ -49,6 +51,8 @@ public class Assets {
     public Assets() {
         background = load("background.png", Layout.PANEL_W, Layout.PANEL_H, true);
         apple = load("food.png", Layout.CELL, Layout.CELL, false);
+        goldenApple = load("golden_food.png", Layout.CELL, Layout.CELL, false);
+        badApple = load("bad_food.png", Layout.CELL, Layout.CELL, false);
         obstacle = load("obstacle.png", Layout.OBSTACLE_SPRITE, Layout.OBSTACLE_SPRITE, false);
 
         BufferedImage head = load("head.png", Layout.CELL, Layout.CELL, false);

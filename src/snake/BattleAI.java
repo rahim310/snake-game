@@ -12,6 +12,11 @@ import java.util.Set;
  * Brain of the AI snakes in last-snake-standing modes. Stateless: looks at the board, returns the direction for this tick.
  * Every legal move is scored on territory: the cells this snake can reach before any other snake, minus the cells
  * the others reach first. That keeps it in open space and makes it cut the others off.
+ *
+ * Three dials make it dumber (all set per snake in Game):
+ *  - sloppiness:   noise on every move's score, so it sometimes picks the second or third best move
+ *  - mistakeChance: now and then a random SAFE move instead of the best one
+ *  - blunderChance: now and then a random move that is NOT checked for safety: it can run into a wall and die
  */
 public final class BattleAI {
     private BattleAI() {}
@@ -32,15 +37,21 @@ public final class BattleAI {
 
     /**
      * Returns the direction to move, or null if every move kills the snake.
+     * The result can still be a deadly move when a blunder happens: Game checks for that.
      *
      * @param others         every other living snake (the player and the other AIs)
      * @param arena          the cells that are still floor, in grid coordinates
      * @param arenaShrinks   true if the outer ring of the arena will turn into a wall soon
-     * @param sloppiness     0 = scores are exact; higher = random noise added to every move's score
+     * @param sloppiness     0 = scores are exact; higher = random noise (0..sloppiness) added to every move's score.
+     *                       Moves usually differ by tens of points (3 per cell of territory), so 30+ starts to matter
+     *                       and 100 makes the snake pick bad moves often.
      * @param mistakeChance  percent chance per tick that the snake ignores its brain and takes a random legal move
+     * @param blunderChance  percent chance per tick that the snake takes a random direction (it only cannot reverse),
+     *                       walls and bodies included. This is what makes snakes die. Rolled before mistakeChance.
      */
     public static Direction choose(Snake self, List<Snake> others, Set<Point> obstacles,
-                                   Rectangle arena, boolean arenaShrinks, int sloppiness, int mistakeChance) {
+                                   Rectangle arena, boolean arenaShrinks,
+                                   int sloppiness, int mistakeChance, int blunderChance) {
         // Cells nobody can enter. Other snakes are blocked completely: the ones that moved already
         // still have their tail there, and the ones that have not moved yet are still on it.
         boolean[] wall = new boolean[COLS * ROWS];
@@ -81,11 +92,23 @@ public final class BattleAI {
             }
         }
 
-        // A mistake: not a suicide into a wall, but a move the brain did not pick.
-        if (!legal.isEmpty() && RANDOM.nextInt(100) < mistakeChance) {
-            return legal.get(RANDOM.nextInt(legal.size()));
+        // One roll decides: blunder (any turn, may be fatal), mistake (a random safe turn) or the brain's pick.
+        // A snake with no legal move is already trapped, so it does not get a second chance from a roll.
+        if (!legal.isEmpty()) {
+            int roll = RANDOM.nextInt(100);
+            if (roll < blunderChance) return randomTurn(self);
+            if (roll < blunderChance + mistakeChance) return legal.get(RANDOM.nextInt(legal.size()));
         }
         return best;
+    }
+
+    /** Any direction except straight back. Does not look at walls or bodies. */
+    private static Direction randomTurn(Snake self) {
+        List<Direction> turns = new ArrayList<>();
+        for (Direction d : DIRS) {
+            if (!d.isOpposite(self.getDirection())) turns.add(d);
+        }
+        return turns.get(RANDOM.nextInt(turns.size()));
     }
 
     /** Scores the board as it would be after this snake moves its head to next. */

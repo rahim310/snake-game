@@ -1,5 +1,6 @@
 package snake;
 
+import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -13,6 +14,7 @@ import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 public class Renderer {
     private static final Color SNAKE_COLOR = new Color(0, 100, 255);
@@ -21,6 +23,8 @@ public class Renderer {
     };
     private static final Color FALLBACK_BACKGROUND = new Color(70, 45, 45);
     private static final Color FALLBACK_FOOD = new Color(200, 30, 30);
+    private static final Color FALLBACK_GOLDEN_FOOD = new Color(240, 200, 40);
+    private static final Color FALLBACK_BAD_FOOD = new Color(110, 40, 140);
     private static final Color FALLBACK_OBSTACLE = new Color(90, 90, 90);
 
     private static final Color FRAME_TINT = new Color(0, 0, 0, 120);
@@ -39,9 +43,11 @@ public class Renderer {
     };
     private static final Color PORTAL_CORE = new Color(10, 10, 30);
 
-    private static final float[] FOG_STOPS = { 0f, 0.6f, 1f };   // fully clear up to 60% of the radius, then fades
-    private static final Color[] FOG_COLORS = {
-            new Color(0, 0, 0, 0), new Color(0, 0, 0, 0), new Color(0, 0, 0, 250)
+    // Fog: the whole grid is dark, then a soft hole is cut around the head (once more for every wrapped copy of it).
+    private static final Color FOG_DARK = new Color(0, 0, 0, 250);
+    private static final float[] HOLE_STOPS = { 0f, 0.6f, 1f };   // fully clear up to 60% of the radius, then fades
+    private static final Color[] HOLE_COLORS = {
+            new Color(0, 0, 0, 255), new Color(0, 0, 0, 255), new Color(0, 0, 0, 0)
     };
 
     private static final Shape FRAME_AREA = buildFrameArea();
@@ -50,6 +56,9 @@ public class Renderer {
     private final Font hudFont = new Font("SansSerif", Font.BOLD, 20);
     private final Font countdownFont = new Font("SansSerif", Font.BOLD, 110);
     private final Assets assets;
+
+    private BufferedImage fogLayer;   // reused every frame
+    private boolean wrap;             // set at the start of every render: snakes can cross the grid edges
 
     public Renderer(Assets assets) {
         this.assets = assets;
@@ -62,10 +71,15 @@ public class Renderer {
         return area;
     }
 
-    /** @param countdown seconds left before the game starts; 0 = no countdown is shown */
-    public void render(Graphics2D g, Game game, Popup popup, boolean inGame, int countdown) {
+    /**
+     * @param countdown seconds left before the game starts; 0 = no countdown is shown
+     * @param menuSnake a decorative red snake that moves across the grid (main menu), or null for none
+     */
+    public void render(Graphics2D g, Game game, Popup popup, boolean inGame, int countdown, Snake menuSnake) {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+
+        wrap = game.isWrap() || menuSnake != null;
 
         drawBackground(g);
         g.setColor(FRAME_TINT);
@@ -76,18 +90,24 @@ public class Renderer {
         if (inGame) drawHud(g, game);
 
         List<Point[]> portals = game.getPortals();
+        int stepMs = game.getMode().tickDelay(game.getScoreBoard().getScore());
+
         drawPortals(g, portals);
         drawObstacles(g, game.getObstacles());   // before food and snakes: the oversized sprite must not cover them
-        drawFoods(g, game.getFoods());
+        drawFoods(g, game.getFoods(), game.getGoldenFoods());
+        drawBadFoods(g, game.getBadFoods());
         for (int i = 0; i < game.getRivalSlots(); i++) {
             Snake rival = game.getRival(i);
             if (rival == null) continue;
             drawSnake(g, rival, assets.rivals[i % assets.rivals.length],
-                    RIVAL_COLORS[i % RIVAL_COLORS.length], portals);
+                    RIVAL_COLORS[i % RIVAL_COLORS.length], portals, stepMs);
         }
-        drawSnake(g, game.getSnake(), assets.player, SNAKE_COLOR, portals);
+        drawSnake(g, game.getSnake(), assets.player, SNAKE_COLOR, portals, stepMs);
+        if (menuSnake != null) {
+            drawSnake(g, menuSnake, assets.rivals[0], RIVAL_COLORS[0], portals, GameController.MENU_SNAKE_MS);
+        }
 
-        if (inGame && game.getMode().fogRadius() > 0) drawFog(g, game);
+        if (inGame && game.getMode().fogRadius() > 0) drawFog(g, game, stepMs);
         if (countdown > 0) drawCountdown(g, countdown);
         popup.draw(g);
     }
@@ -110,8 +130,7 @@ public class Renderer {
                 if ((c + r) % 2 == 0) {
                     g.setColor(GRID_TINT_LIGHT);
                     g.fillRect(cellX(c), cellY(r), Layout.CELL, Layout.CELL);
-                }
-                else {
+                } else {
                     g.setColor(GRID_TINT_DARK);
                     g.fillRect(cellX(c), cellY(r), Layout.CELL, Layout.CELL);
                 }
@@ -216,12 +235,25 @@ public class Renderer {
         g.fillOval(x + 9, y + 9, s - 18, s - 18);
     }
 
-    private void drawFoods(Graphics2D g, List<Point> foods) {
+    private void drawFoods(Graphics2D g, List<Point> foods, Set<Point> golden) {
         for (Point food : foods) {
-            if (assets.apple != null) {
-                g.drawImage(assets.apple, cellX(food.x), cellY(food.y), null);
+            boolean isGolden = golden.contains(food);
+            BufferedImage sprite = isGolden ? assets.goldenApple : assets.apple;
+            if (sprite != null) {
+                g.drawImage(sprite, cellX(food.x), cellY(food.y), null);
             } else {
-                g.setColor(FALLBACK_FOOD);
+                g.setColor(isGolden ? FALLBACK_GOLDEN_FOOD : FALLBACK_FOOD);
+                g.fillOval(cellX(food.x) + 4, cellY(food.y) + 4, Layout.CELL - 8, Layout.CELL - 8);
+            }
+        }
+    }
+
+    private void drawBadFoods(Graphics2D g, List<Point> badFoods) {
+        for (Point food : badFoods) {
+            if (assets.badApple != null) {
+                g.drawImage(assets.badApple, cellX(food.x), cellY(food.y), null);
+            } else {
+                g.setColor(FALLBACK_BAD_FOOD);
                 g.fillOval(cellX(food.x) + 4, cellY(food.y) + 4, Layout.CELL - 8, Layout.CELL - 8);
             }
         }
@@ -233,52 +265,206 @@ public class Renderer {
         }
     }
 
-    /** Darkness over the whole grid with a soft hole around the player's head. */
-    private void drawFog(Graphics2D g, Game game) {
-        Point head = game.getSnake().getHead();
-        float cx = cellX(head.x) + Layout.CELL / 2f;
-        float cy = cellY(head.y) + Layout.CELL / 2f;
-        float radius = game.getMode().fogRadius() * Layout.CELL;
+    /**
+     * Darkness over the whole grid with a soft hole around the player's head. It is drawn on its own layer
+     * so that, with wrap, the hole can also appear on the opposite edge when the head is near one.
+     */
+    private void drawFog(Graphics2D g, Game game, int stepMs) {
+        if (fogLayer == null) {
+            fogLayer = new BufferedImage(Layout.GRID_W, Layout.GRID_H, BufferedImage.TYPE_INT_ARGB);
+        }
+        Graphics2D f = fogLayer.createGraphics();
+        f.setComposite(AlphaComposite.Src);
+        f.setColor(FOG_DARK);
+        f.fillRect(0, 0, Layout.GRID_W, Layout.GRID_H);
 
-        g.setPaint(new RadialGradientPaint(cx, cy, radius, FOG_STOPS, FOG_COLORS));
-        g.fillRect(Layout.GRID_X, Layout.GRID_Y, Layout.GRID_W, Layout.GRID_H);
+        f.setComposite(AlphaComposite.DstOut);   // every hole erases darkness
+        float[] headPos = visualHeadCenter(game.getSnake(), game.getPortals(), stepMs);
+        float radius = game.getMode().fogRadius() * Layout.CELL;
+        int copies = game.isWrap() ? 1 : 0;      // with wrap, the grid is repeated one step in every direction
+        for (int ox = -copies; ox <= copies; ox++) {
+            for (int oy = -copies; oy <= copies; oy++) {
+                float cx = headPos[0] + ox * Layout.GRID_W;
+                float cy = headPos[1] + oy * Layout.GRID_H;
+                f.setPaint(new RadialGradientPaint(cx, cy, radius, HOLE_STOPS, HOLE_COLORS));
+                f.fillRect(Math.round(cx - radius), Math.round(cy - radius),
+                        Math.round(2 * radius), Math.round(2 * radius));
+            }
+        }
+        f.dispose();
+
+        g.drawImage(fogLayer, Layout.GRID_X, Layout.GRID_Y, null);
     }
 
-    private void drawSnake(Graphics2D g, Snake snake, Assets.Skin skin, Color fallbackColor, List<Point[]> portals) {
-        if (!skin.isComplete()) {
-            drawSnakeFallback(g, snake, fallbackColor);   // a sprite is missing: keep the plain squares
-            return;
+    /** Gliding head center in grid-local pixels so the fog hole moves smoothly with the head. */
+    private float[] visualHeadCenter(Snake snake, List<Point[]> portals, int stepMs) {
+        Point head = snake.getHead();
+        float cx = head.x * Layout.CELL + Layout.CELL / 2f;
+        float cy = head.y * Layout.CELL + Layout.CELL / 2f;
+
+        float progress = snake.stepProgress(stepMs);
+        if (progress >= 1f || snake.length() < 2) {
+            return new float[] { cx, cy };
         }
+
+        Point neck = null;
+        int idx = 0;
+        for (Point p : snake.getBody()) {
+            if (idx++ == 1) {
+                neck = p;
+                break;
+            }
+        }
+        if (neck == null) return new float[] { cx, cy };
+
+        Direction dir = linkDirection(neck, head, true, portals);
+        float remaining = (1f - progress) * Layout.CELL;
+        return new float[] { cx - dir.dx * remaining, cy - dir.dy * remaining };
+    }
+
+    private void drawSnake(Graphics2D g, Snake snake, Assets.Skin skin, Color fallbackColor,
+                           List<Point[]> portals, int stepMs) {
         List<Point> cells = new ArrayList<>();
         for (Point p : snake.getBody()) cells.add(p);
 
-        int last = cells.size() - 1;
-        for (int i = 0; i <= last; i++) {
-            Point p = cells.get(i);
-            BufferedImage img;
+        int shift = Math.round(snake.stepProgress(stepMs) * Layout.CELL);
+        boolean gliding = shift < Layout.CELL && cells.size() >= 2;
 
-            if (i == 0) {
-                img = skin.head.get(snake.getDirection());
-            } else if (i == last) {
-                img = skin.tail.get(linkDirection(p, cells.get(i - 1), true, portals));
-            } else {
-                img = bodyImage(skin, p, cells.get(i - 1), cells.get(i + 1), portals);
+        if (!skin.isComplete()) {
+            drawSnakeFallback(g, snake, cells, fallbackColor, portals, gliding, shift);
+            return;
+        }
+
+        int last = cells.size() - 1;
+        if (!gliding) {
+            for (int i = 0; i <= last; i++) {
+                Point p = cells.get(i);
+                BufferedImage img;
+                if (i == 0) {
+                    img = skin.head.get(snake.getDirection());
+                } else if (i == last) {
+                    img = skin.tail.get(linkDirection(p, cells.get(i - 1), true, portals));
+                } else {
+                    img = bodyImage(skin, p, cells.get(i - 1), cells.get(i + 1), portals);
+                }
+                g.drawImage(img, cellX(p.x), cellY(p.y), null);
             }
+            return;
+        }
+
+        // 1. Stationary middle segments between neck and tail.
+        for (int i = 2; i < last; i++) {
+            Point p = cells.get(i);
+            BufferedImage img = bodyImage(skin, p, cells.get(i - 1), cells.get(i + 1), portals);
             g.drawImage(img, cellX(p.x), cellY(p.y), null);
         }
+
+        // 2. Tail: stays put if the snake grew on this tick, otherwise glides from previousTail.
+        Point tail = cells.get(last);
+        Point prevTail = snake.getPreviousTail();
+        boolean tailMoved = prevTail != null && !prevTail.equals(tail);
+        Direction tailToAhead = linkDirection(tail, cells.get(last - 1), true, portals);
+
+        if (!tailMoved) {
+            g.drawImage(skin.tail.get(tailToAhead), cellX(tail.x), cellY(tail.y), null);
+        } else {
+            Direction tailMoveDir = linkDirection(prevTail, tail, true, portals);
+            BufferedImage tailImg = skin.tail.get(tailMoveDir);
+            if (tailMoveDir == tailToAhead) {
+                if (last >= 2) {
+                    drawSpriteStrip(g, skin.body.get(tailToAhead), tail, tailToAhead, Layout.CELL - shift);
+                }
+                drawGlidingSprite(g, tailImg, prevTail, tail, tailMoveDir, shift);
+            } else {
+                if (last >= 2) {
+                    BufferedImage cornerImg = bodyImage(skin, tail, cells.get(last - 1), prevTail, portals);
+                    g.drawImage(cornerImg, cellX(tail.x), cellY(tail.y), null);
+                }
+                drawClippedToCell(g, tailImg,
+                        cellX(prevTail.x) + tailMoveDir.dx * shift,
+                        cellY(prevTail.y) + tailMoveDir.dy * shift,
+                        prevTail);
+            }
+        }
+
+        // 3. Neck (old head cell), revealed behind the gliding head.
+        Point head = cells.get(0);
+        Point neck = cells.get(1);
+        Direction headDir = linkDirection(neck, head, true, portals);
+        if (last >= 2) {
+            Point behindNeck = cells.get(2);
+            Direction neckBehindDir = linkDirection(neck, behindNeck, false, portals);
+            BufferedImage neckImg = bodyImage(skin, neck, head, behindNeck, portals);
+            if (headDir.isOpposite(neckBehindDir)) {
+                int depth = Math.min(Layout.CELL, shift + Layout.CELL / 2);
+                drawSpriteStrip(g, neckImg, neck, neckBehindDir, depth);
+            } else {
+                g.drawImage(neckImg, cellX(neck.x), cellY(neck.y), null);
+            }
+        }
+
+        // 4. Head gliding from neck to head, drawn last so it sits cleanly over the neck.
+        drawGlidingSprite(g, skin.head.get(snake.getDirection()), neck, head, headDir, shift);
     }
 
-    private static Direction directionBetween(Point from, Point to) {
-        int dx = to.x - from.x;
-        int dy = to.y - from.y;
+    /**
+     * Draws a sprite gliding from {@code from} to {@code to} along {@code dir}.
+     * Splitting it into the leaving half in {@code from} and the entering half in {@code to}
+     * handles normal steps, wrapped edges, and portals uniformly.
+     */
+    private void drawGlidingSprite(Graphics2D g, BufferedImage img, Point from, Point to, Direction dir, int shift) {
+        drawClippedToCell(g, img, cellX(from.x) + dir.dx * shift, cellY(from.y) + dir.dy * shift, from);
+        int rem = Layout.CELL - shift;
+        drawClippedToCell(g, img, cellX(to.x) - dir.dx * rem, cellY(to.y) - dir.dy * rem, to);
+    }
+
+    private void drawClippedToCell(Graphics2D g, BufferedImage img, int x, int y, Point cell) {
+        Shape oldClip = g.getClip();
+        g.clipRect(cellX(cell.x), cellY(cell.y), Layout.CELL, Layout.CELL);
+        g.drawImage(img, x, y, null);
+        g.setClip(oldClip);
+    }
+
+    /** Draws only the {@code depth}-pixel strip of {@code img} anchored to {@code edge} of {@code cell}. */
+    private void drawSpriteStrip(Graphics2D g, BufferedImage img, Point cell, Direction edge, int depth) {
+        if (depth <= 0) return;
+        int x = cellX(cell.x);
+        int y = cellY(cell.y);
+        int cx = x, cy = y, cw = Layout.CELL, ch = Layout.CELL;
+        switch (edge) {
+            case LEFT:  cw = depth; break;
+            case RIGHT: cx = x + Layout.CELL - depth; cw = depth; break;
+            case UP:    ch = depth; break;
+            case DOWN:  cy = y + Layout.CELL - depth; ch = depth; break;
+        }
+        Shape oldClip = g.getClip();
+        g.clipRect(cx, cy, cw, ch);
+        g.drawImage(img, x, y, null);
+        g.setClip(oldClip);
+    }
+
+    /** A grid difference d along an axis of the given size. With wrap, the short way round the edge counts. */
+    private int wrapDelta(int d, int size) {
+        if (!wrap) return d;
+        if (d > size / 2) return d - size;
+        if (d < -size / 2) return d + size;
+        return d;
+    }
+
+    private Direction directionBetween(Point from, Point to) {
+        int dx = wrapDelta(to.x - from.x, Layout.COLS);
+        int dy = wrapDelta(to.y - from.y, Layout.ROWS);
         for (Direction d : Direction.values()) {
             if (d.dx == dx && d.dy == dy) return d;
         }
         return Direction.RIGHT;
     }
 
-    private static boolean isAdjacent(Point a, Point b) {
-        return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) == 1;
+    /** Cells that touch, also across a grid edge when wrap is on. */
+    private boolean isAdjacent(Point a, Point b) {
+        int dx = wrapDelta(b.x - a.x, Layout.COLS);
+        int dy = wrapDelta(b.y - a.y, Layout.ROWS);
+        return Math.abs(dx) + Math.abs(dy) == 1;
     }
 
     private static Direction opposite(Direction d) {
@@ -289,11 +475,11 @@ public class Renderer {
     }
 
     /**
-     * Direction from body cell p towards a neighbouring body cell. Normally the two touch. Across a portal
-     * they do not: the snake went straight through it, so the direction is the one that points into
+     * Direction from body cell p towards a neighbouring body cell. Normally the two touch (across a wrapped edge too).
+     * Across a portal they do not: the snake went straight through it, so the direction is the one that points into
      * the entrance (towards the head) or the one the snake came out of (towards the tail).
      */
-    private static Direction linkDirection(Point p, Point other, boolean otherIsAhead, List<Point[]> portals) {
+    private Direction linkDirection(Point p, Point other, boolean otherIsAhead, List<Point[]> portals) {
         if (isAdjacent(p, other)) return directionBetween(p, other);
 
         for (Point[] pair : portals) {
@@ -311,16 +497,88 @@ public class Renderer {
         return Direction.RIGHT;
     }
 
-    private void drawSnakeFallback(Graphics2D g, Snake snake, Color color) {
+    private void drawSnakeFallback(Graphics2D g, Snake snake, List<Point> cells, Color color,
+                                   List<Point[]> portals, boolean gliding, int shift) {
         g.setColor(color);
-        for (Point p : snake.getBody()) {
+        if (!gliding) {
+            for (Point p : cells) {
+                g.fillRect(cellX(p.x), cellY(p.y), Layout.CELL, Layout.CELL);
+            }
+            Point head = snake.getHead();
+            drawFallbackEyes(g, cellX(head.x), cellY(head.y), snake.getDirection());
+            return;
+        }
+
+        int last = cells.size() - 1;
+        for (int i = 1; i < last; i++) {
+            Point p = cells.get(i);
             g.fillRect(cellX(p.x), cellY(p.y), Layout.CELL, Layout.CELL);
         }
 
-        Point head = snake.getHead();
-        Direction dir = snake.getDirection();
-        int cx = cellX(head.x) + Layout.CELL / 2;
-        int cy = cellY(head.y) + Layout.CELL / 2;
+        Point tail = cells.get(last);
+        Point prevTail = snake.getPreviousTail();
+        boolean tailMoved = prevTail != null && !prevTail.equals(tail);
+        if (!tailMoved) {
+            g.fillRect(cellX(tail.x), cellY(tail.y), Layout.CELL, Layout.CELL);
+        } else {
+            Direction tailMoveDir = linkDirection(prevTail, tail, true, portals);
+            Direction tailToAhead = linkDirection(tail, cells.get(last - 1), true, portals);
+            if (tailMoveDir == tailToAhead) {
+                fillGlidingRect(g, prevTail, tail, tailMoveDir, shift);
+                fillStrip(g, tail, tailToAhead, Layout.CELL - shift);
+            } else {
+                g.fillRect(cellX(tail.x), cellY(tail.y), Layout.CELL, Layout.CELL);
+                fillClippedRect(g, cellX(prevTail.x) + tailMoveDir.dx * shift,
+                        cellY(prevTail.y) + tailMoveDir.dy * shift, prevTail);
+            }
+        }
+
+        Point head = cells.get(0);
+        Point neck = cells.get(1);
+        Direction headDir = linkDirection(neck, head, true, portals);
+        fillGlidingRect(g, neck, head, headDir, shift);
+
+        Direction facing = snake.getDirection();
+        drawFallbackEyesClipped(g, cellX(neck.x) + headDir.dx * shift, cellY(neck.y) + headDir.dy * shift, facing, neck);
+        int rem = Layout.CELL - shift;
+        drawFallbackEyesClipped(g, cellX(head.x) - headDir.dx * rem, cellY(head.y) - headDir.dy * rem, facing, head);
+    }
+
+    private void fillGlidingRect(Graphics2D g, Point from, Point to, Direction dir, int shift) {
+        fillClippedRect(g, cellX(from.x) + dir.dx * shift, cellY(from.y) + dir.dy * shift, from);
+        int rem = Layout.CELL - shift;
+        fillClippedRect(g, cellX(to.x) - dir.dx * rem, cellY(to.y) - dir.dy * rem, to);
+    }
+
+    private void fillClippedRect(Graphics2D g, int x, int y, Point cell) {
+        Shape oldClip = g.getClip();
+        g.clipRect(cellX(cell.x), cellY(cell.y), Layout.CELL, Layout.CELL);
+        g.fillRect(x, y, Layout.CELL, Layout.CELL);
+        g.setClip(oldClip);
+    }
+
+    private void fillStrip(Graphics2D g, Point cell, Direction edge, int depth) {
+        if (depth <= 0) return;
+        int x = cellX(cell.x);
+        int y = cellY(cell.y);
+        switch (edge) {
+            case LEFT:  g.fillRect(x, y, depth, Layout.CELL); break;
+            case RIGHT: g.fillRect(x + Layout.CELL - depth, y, depth, Layout.CELL); break;
+            case UP:    g.fillRect(x, y, Layout.CELL, depth); break;
+            case DOWN:  g.fillRect(x, y + Layout.CELL - depth, Layout.CELL, depth); break;
+        }
+    }
+
+    private void drawFallbackEyesClipped(Graphics2D g, int x, int y, Direction dir, Point cell) {
+        Shape oldClip = g.getClip();
+        g.clipRect(cellX(cell.x), cellY(cell.y), Layout.CELL, Layout.CELL);
+        drawFallbackEyes(g, x, y, dir);
+        g.setClip(oldClip);
+    }
+
+    private void drawFallbackEyes(Graphics2D g, int x, int y, Direction dir) {
+        int cx = x + Layout.CELL / 2;
+        int cy = y + Layout.CELL / 2;
 
         for (int side = -1; side <= 1; side += 2) {
             int ex = cx + dir.dx * 7 - dir.dy * side * 7;

@@ -14,7 +14,7 @@ public interface GameMode {
     /** How many food items are on the map at once. 0 = no food. */
     default int foodCount() { return 1; }
 
-    /** How many AI-controlled snakes play in this mode. */
+    /** How many AI-controlled snakes play in this mode (the Nemesis toggle adds one more). */
     default int rivalCount() { return 0; }
 
     /** Whether a dead AI snake comes back after a while. */
@@ -29,12 +29,15 @@ public interface GameMode {
     /** Ticks between two arena shrinks (the outer ring of cells becomes a wall). 0 = the arena never shrinks. */
     default int shrinkEveryTicks() { return 0; }
 
-    /** How many pairs of teleporting portals are on the map. */
-    default int portalPairs() { return 0; }
-
     /** How many cells around the player's head are visible. 0 = no fog. */
     default int fogRadius() { return 0; }
 
-    /** Called after the snake ate and the new food was placed. */
-    default void onFoodEaten(Game game) {}
+    /**
+     * Obstacles that are on the map from the start. Every mode also gets one more obstacle
+     * per 2 apples eaten (see Game), so this only matters for modes without food.
+     */
+    default int startObstacles() { return 0; }
+
+    /** Whether the menu toggles (Nemesis, Portals) apply to this mode. */
+    default boolean acceptsToggles() { return true; }
 }
