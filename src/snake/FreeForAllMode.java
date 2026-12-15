@@ -1,0 +1,33 @@
+package snake;
+
+/** Last snake standing: 3 AI snakes, no food, and a wall that closes in every few seconds. */
+public class FreeForAllMode implements GameMode {
+
+    private static final int TICK_MS = 150;
+    private static final int RIVALS = 3;
+    private static final int SHRINK_EVERY_TICKS = 20;   // 6 seconds at 150 ms per tick
+
+    @Override
+    public String id() { return "ffa"; }
+
+    @Override
+    public String name() { return "Free For All"; }
+
+    @Override
+    public int tickDelay(int score) { return TICK_MS; }
+
+    @Override
+    public int foodCount() { return 0; }
+
+    @Override
+    public int rivalCount() { return RIVALS; }
+
+    @Override
+    public boolean rivalsRespawn() { return false; }
+
+    @Override
+    public boolean battle() { return true; }
+
+    @Override
+    public int shrinkEveryTicks() { return SHRINK_EVERY_TICKS; }
+}
