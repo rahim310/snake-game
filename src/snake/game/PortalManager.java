@@ -5,6 +5,7 @@ import java.util.Random;
 import snake.core.Direction;
 import snake.core.Grid;
 import snake.core.Layout;
+import snake.core.Snake;
 
 final class PortalManager {
     private static final int START_PAIRS = 1;
@@ -39,9 +40,9 @@ final class PortalManager {
         }
     }
 
-    /** Waits until the body is out of the portals: drawing it needs their old positions. */
+    /** Waits until every body is out of the portals: drawing them needs the old positions. */
     void moveIfDue() {
-        if (!moveDue || bodyCrossesPortal()) return;
+        if (!moveDue || anyBodyCrossesPortal()) return;
 
         moveDue = false;
         pairs = Math.min(MAX_PAIRS, pairs + 1);
@@ -81,14 +82,22 @@ final class PortalManager {
         return true;
     }
 
-    private boolean bodyCrossesPortal() {
+    private boolean anyBodyCrossesPortal() {
+        if (crossesPortal(board.player)) return true;
+        for (Snake rival : board.rivals) {
+            if (rival != null && crossesPortal(rival)) return true;
+        }
+        return false;
+    }
+
+    private boolean crossesPortal(Snake snake) {
         Point previous = null;
-        for (Point p : board.player.getBody()) {
+        for (Point p : snake.getBody()) {
             if (previous != null && Grid.manhattan(previous, p, board.wrap) != 1) return true;
             previous = p;
         }
         // The tail is still drawn gliding out of the portal for one more step.
-        Point oldTail = board.player.getPreviousTail();
+        Point oldTail = snake.getPreviousTail();
         return oldTail != null && Grid.manhattan(previous, oldTail, board.wrap) > 1;
     }
 }

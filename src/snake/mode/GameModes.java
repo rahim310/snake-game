@@ -10,7 +10,7 @@ public final class GameModes {
 
     public static final List<GameMode> ALL = Collections.unmodifiableList(Arrays.asList(
             new EndlessMode(),
-            new FogMode(),
+            new ChallengeMode(),
             new FreeForAllMode()
     ));
 }

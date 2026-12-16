@@ -20,6 +20,7 @@ public class Assets {
     public final BufferedImage explosion;
     public final Skin player;
     public final Skin[] rivals;
+    public final BufferedImage flag;
 
     public Assets() {
         background = load("background.png", Layout.PANEL_W, Layout.PANEL_H, true);
@@ -28,7 +29,7 @@ public class Assets {
         badApple = loadCell("bad_food.png");
         obstacle = load("obstacle.png", Layout.OBSTACLE_SPRITE, Layout.OBSTACLE_SPRITE, false);
         explosion = load("explosion.png", Layout.EXPLOSION_SPRITE, Layout.EXPLOSION_SPRITE, false);
-
+        flag = loadCell("flag.png");
         BufferedImage head = loadCell("head.png");
         BufferedImage body = loadCell("body.png");
         BufferedImage tail = loadCell("tail.png");

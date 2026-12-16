@@ -7,6 +7,8 @@ import java.util.Deque;
 import java.util.List;
 
 public class Snake {
+    private static final int MIN_LENGTH = 2;   // a head and a tail
+
     private final Deque<Point> body = new ArrayDeque<>();
     private Direction direction;
     private int growPending;
@@ -23,6 +25,11 @@ public class Snake {
         for (int i = 0; i < length; i++) {
             body.addLast(new Point(headCol - i * facing.dx, headRow - i * facing.dy));
         }
+    }
+
+    public Snake(List<Point> cellsHeadFirst, Direction facing) {
+        direction = facing;
+        for (Point p : cellsHeadFirst) body.addLast(new Point(p));
     }
 
     public Direction getDirection() { return direction; }
@@ -54,6 +61,15 @@ public class Snake {
     }
 
     public void grow() { growPending++; }
+
+    /** Loses one segment, or one pending growth. Call after moveTo. */
+    public void shrink() {
+        if (growPending > 0) {
+            growPending--;
+        } else if (body.size() > MIN_LENGTH) {
+            previousTail = body.removeLast();   // the tail glides in from the lost cell
+        }
+    }
 
     /** The new head need not touch the old one (portals, wrap). */
     public void moveTo(Point newHead) {

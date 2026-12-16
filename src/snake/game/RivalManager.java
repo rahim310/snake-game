@@ -3,10 +3,8 @@ package snake.game;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
-import java.util.Set;
 import snake.ai.BattleAI;
 import snake.ai.RivalAI;
 import snake.core.Direction;
@@ -15,6 +13,7 @@ import snake.core.Snake;
 import snake.mode.GameMode;
 import snake.resources.Sounds;
 import snake.storage.ScoreBoard;
+import snake.storage.Settings;
 
 /** Spawns, moves and kills the AI snakes. */
 final class RivalManager {
@@ -28,11 +27,11 @@ final class RivalManager {
     // AI skill. Sloppiness is noise on move scores; the percents are chances per tick.
     private static final int NEMESIS_SLOPPINESS = 30;
     private static final int NEMESIS_MISTAKE_PERCENT = 12;
-    // Free For All, per slot: red, gold, purple.
+    // Free For All at normal difficulty, per slot: red, gold, purple.
     private static final int[] BATTLE_SLOPPINESS = { 30, 60, 100 };
     private static final int[] BATTLE_MISTAKE_PERCENT = { 10, 20, 36 };   // random safe move
     private static final int[] BATTLE_BLUNDER_PERCENT = { 5, 10, 24 };    // random move that can kill
-
+    private int vision;   // fog radius, 0 = sees everything
     private final Board board;
     private final FoodManager food;
     private final ScoreBoard scoreBoard;
@@ -50,8 +49,9 @@ final class RivalManager {
         this.random = random;
     }
 
-    void reset(GameMode mode) {
+    void reset(GameMode mode, int fogRadius) {
         this.mode = mode;
+        this.vision = fogRadius;
         respawnTicks = new int[board.rivals.length];
     }
 
@@ -75,6 +75,8 @@ final class RivalManager {
             Direction previous = rival.getDirection();
             rival.setDirection(d);
             Point next = board.wrapped(rival.nextHead());
+            Point exit = board.portalExit(next);
+            if (exit != null) next = exit;
 
             if (crashes(rival, next)) {
                 rival.setDirection(previous);
@@ -83,6 +85,7 @@ final class RivalManager {
                 continue;
             }
             move(rival, next);
+            if (exit != null) Sounds.play(Sounds.Effect.PORTAL);
         }
     }
 
@@ -131,6 +134,7 @@ final class RivalManager {
 
     private void move(Snake rival, Point next) {
         boolean eating = board.foods.remove(next);
+        boolean eatingBad = board.badFoods.remove(next);
         if (eating) {
             boolean golden = board.goldenFoods.remove(next);
             FoodManager.grow(rival, golden);
@@ -138,6 +142,10 @@ final class RivalManager {
         }
         rival.moveTo(next);
         if (eating) food.fill();
+        if (eatingBad) {
+            Sounds.play(Sounds.Effect.EAT_BAD);
+            rival.shrink();
+        }
     }
 
     private boolean crashes(Snake rival, Point next) {
@@ -145,12 +153,14 @@ final class RivalManager {
                 || board.snakeAt(next, rival) != null || rival.hitsBody(next, false);
     }
 
-    /** The snake next to the victim's head that boxes it in. */
+    /** The snake that boxes the victim in, next to its head or behind a portal. */
     private Snake blockerOf(Snake victim) {
         for (Direction d : Direction.values()) {
             if (d.isOpposite(victim.getDirection())) continue;
 
-            Snake blocker = board.snakeAt(Grid.step(victim.getHead(), d, board.wrap), victim);
+            Point next = Grid.step(victim.getHead(), d, board.wrap);
+            Point exit = board.portalExit(next);
+            Snake blocker = board.snakeAt(exit != null ? exit : next, victim);
             if (blocker != null) return blocker;
         }
         return null;
@@ -169,30 +179,22 @@ final class RivalManager {
     private Direction chooseMove(int slot, boolean arenaShrinks) {
         Snake rival = board.rivals[slot];
         if (!mode.battle()) {
-            return RivalAI.choose(rival, board.player, board.foods, blockedCells(),
-                    NEMESIS_SLOPPINESS, NEMESIS_MISTAKE_PERCENT, mode.fogRadius(), board.wrap);
+            return RivalAI.choose(rival, board.player, board.foods, board.goldenFoods, board.badFoods,
+                    board.obstacles, board.portals,
+                    NEMESIS_SLOPPINESS, NEMESIS_MISTAKE_PERCENT, vision, board.wrap);
         }
 
+        // Battle modes have no portals or bad food, so only obstacles are passed.
         List<Snake> others = new ArrayList<>();
         others.add(board.player);
         for (int j = 0; j < board.rivals.length; j++) {
             if (j != slot && board.rivals[j] != null) others.add(board.rivals[j]);
         }
         int skill = slot % BATTLE_SLOPPINESS.length;
-        return BattleAI.choose(rival, others, blockedCells(), board.arena, arenaShrinks,
-                BATTLE_SLOPPINESS[skill], BATTLE_MISTAKE_PERCENT[skill], BATTLE_BLUNDER_PERCENT[skill]);
-    }
-
-    /** Solid for the AI: obstacles, bad food and portals. */
-    private Set<Point> blockedCells() {
-        if (board.portals.isEmpty() && board.badFoods.isEmpty()) return board.obstacles;
-
-        Set<Point> blocked = new HashSet<>(board.obstacles);
-        blocked.addAll(board.badFoods);
-        for (Point[] pair : board.portals) {
-            blocked.add(pair[0]);
-            blocked.add(pair[1]);
-        }
-        return blocked;
+        int scale = Settings.getAiMistakeScale();
+        return BattleAI.choose(rival, others, board.obstacles, board.arena, arenaShrinks,
+                BATTLE_SLOPPINESS[skill] * scale / 100,
+                BATTLE_MISTAKE_PERCENT[skill] * scale / 100,
+                BATTLE_BLUNDER_PERCENT[skill] * scale / 100);
     }
 }

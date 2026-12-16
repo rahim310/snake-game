@@ -19,6 +19,8 @@ final class SettingsScreen {
     private Slider sound;
     private Slider speed;
     private Slider shrink;
+    private Slider difficulty;
+    private int previewedVolume;
 
     SettingsScreen(Popup popup) {
         this.popup = popup;
@@ -29,14 +31,16 @@ final class SettingsScreen {
         sound = null;
         speed = null;
         shrink = null;
+        difficulty = null;
     }
 
-    /** No shrink slider during a game: a running game keeps its pace. */
+    /** No shrink or difficulty sliders during a game: a running game keeps its rules. */
     void addTo(List<MenuButton> items, boolean gameInProgress, Runnable onReset) {
         clear();
 
+        previewedVolume = Settings.getVolume();
         sound = new Slider("Sound", 0, 100, VOLUME_STEP, Settings.getVolume(),
-                v -> v == 0 ? "Muted" : v + "%", Settings::setVolume, SettingsScreen::volumeReleased);
+                v -> v == 0 ? "Muted" : v + "%", Settings::setVolume, this::volumeReleased);
         sound.withSection("AUDIO");
         speed = new Slider("Speed", Settings.MIN_SPEED, Settings.MAX_SPEED, SPEED_STEP,
                 Settings.getSpeed(), v -> v + "%", Settings::setSpeed, Settings::save);
@@ -49,6 +53,10 @@ final class SettingsScreen {
                     SHRINK_STEP, Settings.getShrinkMs(),
                     v -> (v / 1000) + "." + (v % 1000) / 100 + "s", Settings::setShrinkMs, Settings::save);
             add(items, shrink);
+
+            difficulty = new Slider("AI difficulty", Settings.MIN_AI_LEVEL, Settings.MAX_AI_LEVEL, 1,
+                    Settings.getAiLevel(), Settings::aiName, Settings::setAiLevel, Settings::save);
+            add(items, difficulty);
         }
 
         items.add(new MenuButton("Reset defaults", onReset).withHint("R"));
@@ -78,15 +86,21 @@ final class SettingsScreen {
         slider.action.run();
     }
 
-    void reset(boolean includeShrink) {
-        Settings.resetDefaults(includeShrink);
+    void reset(boolean includeGameRules) {
+        Settings.resetDefaults(includeGameRules);
+        previewedVolume = Settings.getVolume();
         if (sound != null) sound.value = Settings.getVolume();
         if (speed != null) speed.value = Settings.getSpeed();
         if (shrink != null) shrink.value = Settings.getShrinkMs();
+        if (difficulty != null) difficulty.value = Settings.getAiLevel();
     }
 
-    private static void volumeReleased() {
+    /** Previews the new volume, only if it changed. */
+    private void volumeReleased() {
         Settings.save();
-        Sounds.play(Sounds.Effect.EAT);   // sample at the new volume
+        if (Settings.getVolume() == previewedVolume) return;
+
+        previewedVolume = Settings.getVolume();
+        Sounds.play(Sounds.Effect.TURN);
     }
 }

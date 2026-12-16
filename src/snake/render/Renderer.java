@@ -35,7 +35,8 @@ public class Renderer {
     }
 
     /** menuSnake may be null. */
-    public void render(Graphics2D g, Game game, Popup popup, boolean inGame, int countdown, Snake menuSnake) {
+    public void render(Graphics2D g, Game game, Popup popup, boolean inGame, int countdown,
+                       boolean awaitingInput, Snake menuSnake) {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
@@ -49,6 +50,7 @@ public class Renderer {
         items.drawObstacles(g, game.getObstacles());   // first: the big sprite must not cover food or snakes
         items.drawFoods(g, game.getFoods(), game.getGoldenFoods());
         items.drawBadFoods(g, game.getBadFoods());
+        items.drawFlag(g, game.getFlag());
 
         List<DyingSnake> dying = game.getDyingSnakes();
         for (DyingSnake d : dying) {
@@ -68,8 +70,9 @@ public class Renderer {
             deaths.drawExplosion(g, d);
         }
 
-        if (inGame && game.getMode().fogRadius() > 0) fog.draw(g, game, shape, stepMs);
+        if (inGame && game.getFogRadius() > 0) fog.draw(g, game, shape, stepMs);
         if (countdown > 0) hud.drawCountdown(g, countdown);
+        if (awaitingInput) hud.drawStartHint(g);
         popup.draw(g);
     }
 

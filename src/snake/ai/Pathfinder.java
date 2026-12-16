@@ -2,6 +2,8 @@ package snake.ai;
 
 import java.awt.Point;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import snake.core.Direction;
 import snake.core.Grid;
 import snake.core.Layout;
@@ -12,8 +14,13 @@ final class Pathfinder {
 
     static final int UNREACHED = -1;
 
-    /** BFS step count from start to every cell. */
+    /** BFS step count from start to every cell, on a board without portals. */
     static int[] distances(boolean[] wall, Point start, boolean wrap) {
+        return distances(wall, start, wrap, Collections.<Point[]>emptyList());
+    }
+
+    /** BFS step count from start to every cell. Stepping into a portal lands on its other end. */
+    static int[] distances(boolean[] wall, Point start, boolean wrap, List<Point[]> portals) {
         int[] dist = new int[Grid.CELLS];
         Arrays.fill(dist, UNREACHED);
         int[] queue = new int[Grid.CELLS];
@@ -28,7 +35,7 @@ final class Pathfinder {
             int cur = queue[head++];
             Point cell = new Point(cur % Layout.COLS, cur / Layout.COLS);
             for (Direction d : Direction.values()) {
-                Point next = Grid.step(cell, d, wrap);
+                Point next = step(cell, d, wrap, portals);
                 if (!Grid.inBounds(next)) continue;
                 int ni = Grid.index(next);
                 if (wall[ni] || dist[ni] != UNREACHED) continue;
@@ -37,6 +44,16 @@ final class Pathfinder {
             }
         }
         return dist;
+    }
+
+    /** The cell a head ends up on after one move. */
+    static Point step(Point from, Direction d, boolean wrap, List<Point[]> portals) {
+        Point next = Grid.step(from, d, wrap);
+        for (Point[] pair : portals) {
+            if (pair[0].equals(next)) return pair[1];
+            if (pair[1].equals(next)) return pair[0];
+        }
+        return next;
     }
 
     static int countReached(int[] dist) {

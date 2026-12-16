@@ -3,28 +3,30 @@ package snake.control;
 import java.util.ArrayList;
 import java.util.List;
 import snake.game.Game;
+import snake.mode.ChallengeDifficulty;
 import snake.mode.GameMode;
 import snake.mode.GameModes;
-import snake.mode.Options;
+import snake.mode.Modifiers;
 import snake.ui.MenuButton;
 import snake.ui.Popup;
 
 /** Fills the popup for each screen. */
 final class MenuScreens {
-    private static final int MENU_MIN_HEIGHT = 506;   // same height on both tabs
+    private static final int MENU_MIN_HEIGHT = 530;   // the settings tab sets the height, the play tab matches it
 
     private final GameController controller;
     private final Popup popup;
-    private final Options options;
+    private final Modifiers modifiers;
     private final SettingsScreen settings;
     private MenuButton nemesis;
     private MenuButton portals;
     private MenuButton wrap;
+    private MenuButton fog;
 
-    MenuScreens(GameController controller, Popup popup, Options options, SettingsScreen settings) {
+    MenuScreens(GameController controller, Popup popup, Modifiers modifiers, SettingsScreen settings) {
         this.controller = controller;
         this.popup = popup;
-        this.options = options;
+        this.modifiers = modifiers;
         this.settings = settings;
     }
 
@@ -36,9 +38,7 @@ final class MenuScreens {
                 () -> controller.selectMenuTab(GameController.TAB_SETTINGS)));
 
         settings.clear();
-        nemesis = null;
-        portals = null;
-        wrap = null;
+        clearToggles();
 
         if (tab == GameController.TAB_PLAY) {
             addPlayItems(items);
@@ -54,25 +54,66 @@ final class MenuScreens {
     private void addPlayItems(List<MenuButton> items) {
         for (int i = 0; i < GameModes.ALL.size(); i++) {
             GameMode m = GameModes.ALL.get(i);
-            MenuButton b = new MenuButton(m.name(), () -> controller.startGame(m))
+            MenuButton b = new MenuButton(m.name(), () -> controller.chooseMode(m))
                     .withHint(String.valueOf(i + 1))
                     .withSubtitle(m.description());
             if (i == 0) b.withSection("GAME MODES");
             items.add(b);
         }
-        nemesis = MenuButton.toggle("Nemesis", options.isNemesis(), controller::toggleNemesis)
-                .withHint("N").withSection("OPTIONS");
-        portals = MenuButton.toggle("Portals", options.isPortals(), controller::togglePortals).withHint("P");
-        wrap = MenuButton.toggle("Wrap edges", options.isWrap(), controller::toggleWrap).withHint("W");
-        items.add(nemesis);
-        items.add(portals);
-        items.add(wrap);
+    }
+
+    /** The popup that opens when Endless is chosen. */
+    void showModifierOptions(GameMode mode) {
+        clearToggles();
+        nemesis = MenuButton.toggle("Nemesis", modifiers.isNemesis(), controller::toggleNemesis)
+                .withHint("N").withSection("MODIFIERS");
+        portals = MenuButton.toggle("Portals", modifiers.isPortals(), controller::togglePortals).withHint("P");
+        wrap = MenuButton.toggle("Wrap edges", modifiers.isWrap(), controller::toggleWrap).withHint("W");
+        fog = MenuButton.toggle("Fog", modifiers.isFog(), controller::toggleFog).withHint("F");
+
+        popup.show(mode.name().toUpperCase(), Popup.NO_INFO,
+                nemesis, portals, wrap, fog,
+                new MenuButton("Start", () -> controller.startGame(mode)).withHint("Enter"),
+                new MenuButton("Back", controller::closeOptions).withHint("Esc"));
+        controller.viewChanged();
+    }
+
+    /** The popup that opens when Challenge is chosen: pick a difficulty to start. */
+    void showChallengeOptions(GameMode mode) {
+        clearToggles();
+
+        List<MenuButton> items = new ArrayList<>();
+        ChallengeDifficulty[] levels = ChallengeDifficulty.values();
+        for (int i = 0; i < levels.length; i++) {
+            ChallengeDifficulty level = levels[i];
+            MenuButton b = new MenuButton(level.label(), () -> controller.startChallenge(level))
+                    .withHint(String.valueOf(i + 1))
+                    .withSubtitle(level.description());
+            if (i == 0) b.withSection("DIFFICULTY");
+            items.add(b);
+        }
+
+        fog = MenuButton.toggle("Fog", modifiers.isFog(), controller::toggleFog)
+                .withHint("F").withSection("MODIFIERS");
+        items.add(fog);
+        items.add(new MenuButton("Back", controller::closeOptions).withHint("Esc"));
+
+        popup.show(mode.name().toUpperCase(), Popup.NO_INFO, items.toArray(new MenuButton[0]));
+        controller.viewChanged();
+    }
+
+    private void clearToggles() {
+        nemesis = null;
+        portals = null;
+        wrap = null;
+        fog = null;
     }
 
     void syncToggles() {
-        if (nemesis != null) nemesis.on = options.isNemesis();
-        if (portals != null) portals.on = options.isPortals();
-        if (wrap != null) wrap.on = options.isWrap();
+        if (nemesis != null) nemesis.on = modifiers.isNemesis();
+        if (portals != null) portals.on = modifiers.isPortals();
+        if (wrap != null) wrap.on = modifiers.isWrap();
+        if (fog != null) fog.on = modifiers.isFog();
     }
 
     void showPause() {
@@ -95,17 +136,20 @@ final class MenuScreens {
     }
 
     void showGameOver(Game game, GameMode mode) {
-        String title = "GAME OVER";
-        String info;
-        if (game.hasWon()) {
-            title = "YOU WIN!";
-            info = "Last snake standing";
+        String title = game.hasWon() ? "YOU WIN!" : "GAME OVER";
+        String[] info;
+        if (mode.challenge()) {
+            info = game.hasWon()
+                    ? new String[] { "Steps: " + game.getSteps(), "Shortest path: " + game.getShortestPath() }
+                    : new String[] { "Steps: " + game.getSteps() };
+        } else if (game.hasWon()) {
+            info = new String[] { "Last snake standing" };
         } else if (mode.battle()) {
-            info = "Position: " + ordinal(game.getPlacement()) + " of " + game.totalSnakes();
+            info = new String[] { "Position: " + ordinal(game.getPlacement()) + " of " + game.totalSnakes() };
         } else {
-            info = "Score: " + game.getScoreBoard().getScore();
+            info = new String[] { "Score: " + game.getScoreBoard().getScore() };
         }
-        popup.show(title, new String[] { info },
+        popup.show(title, info,
                 new MenuButton("Play again", controller::restartGame).withHint("Enter"),
                 mainMenuButton());
         controller.viewChanged();

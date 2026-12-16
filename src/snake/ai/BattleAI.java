@@ -44,6 +44,7 @@ public final class BattleAI {
 
             Point next = Grid.step(head, d, false);
             if (!arena.contains(next) || wall[Grid.index(next)]) continue;
+            if (self.hitsBody(next, false)) continue;   // its own tail stays while it is growing
             legal.add(d);
 
             int score = evaluate(self, others, wall, soon, arena, arenaShrinks, next);

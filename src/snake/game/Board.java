@@ -23,12 +23,14 @@ final class Board {
     Snake player;
     Snake[] rivals;   // a slot is null while its snake is dead
     boolean wrap;
+    Point flag;   // the Challenge goal, null in other modes
 
     void reset(boolean wrap, int rivalSlots) {
         this.wrap = wrap;
         player = new Snake(Layout.COLS / 2, Layout.ROWS / 2, PLAYER_LENGTH);
         rivals = new Snake[rivalSlots];
         arena.setBounds(0, 0, Layout.COLS, Layout.ROWS);
+        flag = null;
         obstacles.clear();
         foods.clear();
         goldenFoods.clear();
@@ -68,7 +70,7 @@ final class Board {
 
     boolean isFree(Point p) {
         return arena.contains(p) && !obstacles.contains(p) && !foods.contains(p) && !badFoods.contains(p)
-                && portalExit(p) == null && snakeAt(p, null) == null;
+                && !p.equals(flag) && portalExit(p) == null && snakeAt(p, null) == null;
     }
 
     List<Point> freeCells() {

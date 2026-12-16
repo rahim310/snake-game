@@ -16,6 +16,8 @@ final class ItemRenderer {
     private static final Color FALLBACK_BAD_FOOD = new Color(110, 40, 140);
     private static final Color FALLBACK_OBSTACLE = new Color(90, 90, 90);
     private static final Color PORTAL_CORE = new Color(10, 10, 30);
+    private static final Color FALLBACK_FLAG = new Color(220, 40, 40);
+    private static final Color FALLBACK_POLE = new Color(230, 230, 230);
     private static final Color[] PORTAL_COLORS = {   // one per pair
             new Color(0, 215, 255), new Color(255, 135, 0), new Color(255, 50, 185),
             new Color(130, 255, 40), new Color(245, 245, 255)
@@ -84,5 +86,20 @@ final class ItemRenderer {
             g.setColor(fallback);
             g.fillOval(x + 4, y + 4, Layout.CELL - 8, Layout.CELL - 8);
         }
+    }
+    
+    void drawFlag(Graphics2D g, Point cell) {
+        if (cell == null) return;
+
+        int x = Layout.cellX(cell.x);
+        int y = Layout.cellY(cell.y);
+        if (assets.flag != null) {
+            g.drawImage(assets.flag, x, y, null);
+            return;
+        }
+        g.setColor(FALLBACK_POLE);
+        g.fillRect(x + 8, y + 4, 3, Layout.CELL - 8);
+        g.setColor(FALLBACK_FLAG);
+        g.fillPolygon(new int[] { x + 11, x + 26, x + 11 }, new int[] { y + 4, y + 10, y + 16 }, 3);
     }
 }

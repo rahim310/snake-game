@@ -3,7 +3,7 @@ package snake.storage;
 import java.io.IOException;
 import java.util.Properties;
 
-/** Sound volume, game speed and arena shrink pace, kept across restarts. */
+/** Sound volume, game speed, arena shrink pace and AI difficulty, kept across restarts. */
 public final class Settings {
     private Settings() {}
 
@@ -11,19 +11,28 @@ public final class Settings {
     public static final int MAX_SPEED = 150;
     public static final int MIN_SHRINK_MS = 3000;
     public static final int MAX_SHRINK_MS = 15000;
+    public static final int MIN_AI_LEVEL = 1;
+    public static final int MAX_AI_LEVEL = 5;
 
     private static final PropertiesFile FILE = new PropertiesFile("settings.txt", "Snake settings");
     private static final String VOLUME_KEY = "volume";
     private static final String SPEED_KEY = "speed";
     private static final String SHRINK_KEY = "shrink";
-    private static final int DEFAULT_VOLUME = 70;
+    private static final String AI_KEY = "ai_level";
+    private static final int DEFAULT_VOLUME = 60;
     private static final int DEFAULT_SPEED = 100;
     private static final int DEFAULT_SHRINK_MS = 6000;
+    private static final int DEFAULT_AI_LEVEL = 3;
     private static final int MIN_DELAY_MS = 20;
+
+    // One entry per AI level. The scale is how often the AI errs, in percent of normal.
+    private static final String[] AI_NAMES = { "Very easy", "Easy", "Normal", "Hard", "Expert" };
+    private static final int[] AI_MISTAKE_SCALE = { 140, 120, 100, 50, 0 };
 
     private static int volume = DEFAULT_VOLUME;
     private static int speed = DEFAULT_SPEED;
     private static int shrinkMs = DEFAULT_SHRINK_MS;
+    private static int aiLevel = DEFAULT_AI_LEVEL;
 
     static { load(); }
 
@@ -46,10 +55,27 @@ public final class Settings {
         shrinkMs = Math.max(MIN_SHRINK_MS, Math.min(MAX_SHRINK_MS, ms));
     }
 
-    public static void resetDefaults(boolean includeShrink) {
+    public static int getAiLevel() { return aiLevel; }
+
+    public static void setAiLevel(int level) {
+        aiLevel = Math.max(MIN_AI_LEVEL, Math.min(MAX_AI_LEVEL, level));
+    }
+
+    public static String aiName(int level) {
+        return AI_NAMES[level - MIN_AI_LEVEL];
+    }
+
+    public static int getAiMistakeScale() {
+        return AI_MISTAKE_SCALE[aiLevel - MIN_AI_LEVEL];
+    }
+
+    public static void resetDefaults(boolean includeGameRules) {
         volume = DEFAULT_VOLUME;
         speed = DEFAULT_SPEED;
-        if (includeShrink) shrinkMs = DEFAULT_SHRINK_MS;
+        if (includeGameRules) {
+            shrinkMs = DEFAULT_SHRINK_MS;
+            aiLevel = DEFAULT_AI_LEVEL;
+        }
         save();
     }
 
@@ -62,6 +88,7 @@ public final class Settings {
         p.setProperty(VOLUME_KEY, String.valueOf(volume));
         p.setProperty(SPEED_KEY, String.valueOf(speed));
         p.setProperty(SHRINK_KEY, String.valueOf(shrinkMs));
+        p.setProperty(AI_KEY, String.valueOf(aiLevel));
         FILE.save(p);
     }
 
@@ -75,5 +102,6 @@ public final class Settings {
         setVolume(PropertiesFile.getInt(p, VOLUME_KEY, DEFAULT_VOLUME));
         setSpeed(PropertiesFile.getInt(p, SPEED_KEY, DEFAULT_SPEED));
         setShrinkMs(PropertiesFile.getInt(p, SHRINK_KEY, DEFAULT_SHRINK_MS));
+        setAiLevel(PropertiesFile.getInt(p, AI_KEY, DEFAULT_AI_LEVEL));
     }
 }

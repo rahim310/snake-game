@@ -9,9 +9,10 @@ import java.util.Random;
 import java.util.Set;
 import snake.core.Direction;
 import snake.core.Snake;
+import snake.mode.ChallengeDifficulty;
 import snake.mode.GameMode;
 import snake.mode.GameModes;
-import snake.mode.Options;
+import snake.mode.Modifiers;
 import snake.resources.Sounds;
 import snake.storage.ScoreBoard;
 
@@ -23,6 +24,8 @@ public class Game {
     private static final int POINTS_LOST_BAD_FOOD = 15;
     private static final int NEMESIS_RIVALS = 1;
     private static final int NEMESIS_FOOD = 2;
+    private static final int FOG_RADIUS = 6;   // visible cells around the head
+    private static final int CHALLENGE_FOG_RADIUS = 5;  // tighter visibility in Challenge
 
     private final ScoreBoard scoreBoard = new ScoreBoard();
     private final InputBuffer input = new InputBuffer();
@@ -32,10 +35,14 @@ public class Game {
     private final ObstacleManager obstacles;
     private final PortalManager portals;
     private final RivalManager rivals;
+    private final ChallengeManager challenge;
     private final ArenaShrinker shrinker = new ArenaShrinker(board.arena);
 
     private GameMode mode;
+    private ChallengeDifficulty challengeDifficulty = ChallengeDifficulty.MEDIUM;
     private int foodsEaten;
+    private int steps;
+    private int fogRadius;   // 0 = no fog
     private boolean playerAlive;
     private boolean won;
     private int placement;
@@ -46,22 +53,26 @@ public class Game {
         obstacles = new ObstacleManager(board, random);
         portals = new PortalManager(board, random);
         rivals = new RivalManager(board, food, scoreBoard, dyingSnakes, random);
-        reset(GameModes.ALL.get(0), new Options());
+        challenge = new ChallengeManager(board, random);
+        reset(GameModes.ALL.get(0), new Modifiers());
     }
 
-    /** Toggles are ignored by modes that do not accept them. */
-    public void reset(GameMode mode, Options options) {
+    /** Modifiers are ignored by modes that do not accept them. */
+    public void reset(GameMode mode, Modifiers modifiers) {
         this.mode = mode;
+        challengeDifficulty = modifiers.getDifficulty();
 
-        boolean toggles = mode.acceptsToggles();
-        boolean nemesis = toggles && options.isNemesis();
-        boolean portalsOn = toggles && options.isPortals();
-        boolean wrap = toggles && options.isWrap();
-
+        boolean accepted = mode.acceptsModifiers();
+        boolean nemesis = accepted && modifiers.isNemesis();
+        boolean portalsOn = accepted && modifiers.isPortals();
+        boolean wrap = accepted && modifiers.isWrap();
+        boolean fog = mode.acceptsFog() && modifiers.isFog();
+        fogRadius = fog ? (mode.challenge() ? CHALLENGE_FOG_RADIUS : FOG_RADIUS) : 0;
         playerAlive = true;
         won = false;
         placement = 0;
         foodsEaten = 0;
+        steps = 0;
         dyingSnakes.clear();
         input.clear();
 
@@ -69,12 +80,13 @@ public class Game {
         shrinker.reset(mode.shrinkEveryMs());
         food.reset(nemesis ? Math.max(mode.foodCount(), NEMESIS_FOOD) : mode.foodCount());
         portals.reset(portalsOn);
-        rivals.reset(mode);
+        rivals.reset(mode, fogRadius);
 
-        // Every mode and toggle combination keeps its own best score.
+        // Every mode and modifier combination keeps its own best score.
         scoreBoard.reset(mode.id() + (nemesis ? "+nemesis" : "") + (portalsOn ? "+portals" : "")
-                + (wrap ? "+wrap" : ""));
+                + (wrap ? "+wrap" : "") + (fog ? "+fog" : ""));
 
+        if (mode.challenge()) challenge.build(challengeDifficulty);
         portals.place();
         obstacles.refill(foodsEaten, mode.startObstacles());
         for (int i = 0; i < board.rivals.length; i++) rivals.spawn(i);
@@ -105,9 +117,17 @@ public class Game {
 
         if (eating) FoodManager.grow(player, golden);
         player.moveTo(next);
-        if (heading != previous) Sounds.play(Sounds.Effect.TURN);
+        steps++;
+        if (exit != null) Sounds.play(Sounds.Effect.PORTAL);
+        else if (heading != previous) Sounds.play(Sounds.Effect.TURN);
         if (eating) eatFood(next, golden);
         if (eatingBad) eatBadFood(next);
+
+        if (next.equals(board.flag)) {
+            Sounds.play(Sounds.Effect.VICTORY);
+            won = true;
+            return false;
+        }
 
         portals.moveIfDue();
         rivals.update(shrinker.canShrink());   // after the player, so they see its new position
@@ -144,6 +164,7 @@ public class Game {
     private void eatBadFood(Point cell) {
         Sounds.play(Sounds.Effect.EAT_BAD);
         board.badFoods.remove(cell);
+        board.player.shrink();
         scoreBoard.add(-Math.min(POINTS_LOST_BAD_FOOD, scoreBoard.getScore()));
     }
 
@@ -193,6 +214,9 @@ public class Game {
 
     public boolean isWrap() { return board.wrap; }
 
+    /** Visible radius in cells, 0 = no fog. */
+    public int getFogRadius() { return fogRadius; }
+
     public Snake getSnake() { return board.player; }
 
     public boolean isPlayerAlive() { return playerAlive; }
@@ -211,6 +235,18 @@ public class Game {
     public Set<Point> getObstacles() { return Collections.unmodifiableSet(board.obstacles); }
 
     public List<Point[]> getPortals() { return Collections.unmodifiableList(board.portals); }
+
+    /** The Challenge goal, or null in the other modes. */
+    public Point getFlag() { return board.flag == null ? null : new Point(board.flag); }
+
+    /** Moves the player has made. */
+    public int getSteps() { return steps; }
+
+    /** Challenge only: fewest steps from the start to the flag. */
+    public int getShortestPath() { return challenge.shortestPath(); }
+
+    /** Challenge only: the difficulty this board was built for. */
+    public ChallengeDifficulty getChallengeDifficulty() { return challengeDifficulty; }
 
     public Rectangle getArena() { return new Rectangle(board.arena); }
 

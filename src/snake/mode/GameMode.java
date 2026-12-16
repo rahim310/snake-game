@@ -17,7 +17,7 @@ public interface GameMode {
 
     default int foodCount() { return 1; }
 
-    /** The Nemesis toggle adds one more. */
+    /** The Nemesis modifier adds one more. */
     default int rivalCount() { return 0; }
 
     default boolean rivalsRespawn() { return true; }
@@ -25,14 +25,20 @@ public interface GameMode {
     /** Last snake standing. */
     default boolean battle() { return false; }
 
+    /** Reach the flag through the maze. */
+    default boolean challenge() { return false; }
+
+    /** Waits for the first direction key instead of counting down. */
+    default boolean startsOnInput() { return false; }
+
     /** Real milliseconds between arena shrinks, 0 = never. */
     default int shrinkEveryMs() { return 0; }
 
-    /** Visible radius in cells, 0 = no fog. */
-    default int fogRadius() { return 0; }
-
     default int startObstacles() { return 0; }
 
-    /** Whether the menu toggles apply. */
-    default boolean acceptsToggles() { return true; }
+    /** Whether the Nemesis, Portals and Wrap modifiers apply. */
+    default boolean acceptsModifiers() { return true; }
+
+    /** Whether the Fog modifier applies. */
+    default boolean acceptsFog() { return acceptsModifiers(); }
 }

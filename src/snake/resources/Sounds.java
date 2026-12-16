@@ -20,7 +20,9 @@ public final class Sounds {
         EAT_GOLDEN("enchanted.wav"),
         EAT_BAD("poison.wav"),
         EXPLOSION("explosion.wav"),
-        TURN("swish.wav");
+        TURN("swish.wav"),
+        PORTAL("portal.wav"),
+        VICTORY("victory.wav");
 
         private final String file;
 

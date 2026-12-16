@@ -3,6 +3,7 @@ package snake.control;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import snake.core.Direction;
+import snake.mode.ChallengeDifficulty;
 import snake.mode.GameModes;
 
 public class KeyboardInput extends KeyAdapter {
@@ -20,7 +21,11 @@ public class KeyboardInput extends KeyAdapter {
         switch (controller.getState()) {
             case MENU:
                 if (controller.isSettingsOpen()) settingsKey(key);
-                else menuKey(key);
+                else if (controller.getPendingMode() != null) optionsKey(e);
+                else menuKey(e);
+                break;
+            case READY:
+                readyKey(key);
                 break;
             case PLAYING:
                 if (key == KeyEvent.VK_ESCAPE) controller.pauseGame();
@@ -35,24 +40,74 @@ public class KeyboardInput extends KeyAdapter {
                 else if (key == KeyEvent.VK_M) controller.goToMenu();
                 break;
             case COUNTDOWN:
+                if (key == KeyEvent.VK_ESCAPE) controller.pauseGame();
+                else if (key == KeyEvent.VK_M) controller.goToMenu();
+                break;
             case DYING:
                 if (key == KeyEvent.VK_ESCAPE || key == KeyEvent.VK_M) controller.goToMenu();
                 break;
         }
     }
 
-    private void menuKey(int key) {
+    private void menuKey(KeyEvent e) {
+        if (e.getKeyCode() == KeyEvent.VK_S) {
+            controller.openSettings();
+            return;
+        }
+        int index = numberIndex(e);
+        if (index >= 0 && index < GameModes.ALL.size()) {
+            controller.chooseMode(GameModes.ALL.get(index));
+        }
+    }
+
+    /** Keys of the Endless modifiers popup and the Challenge difficulty popup. */
+    private void optionsKey(KeyEvent e) {
+        int key = e.getKeyCode();
+        if (key == KeyEvent.VK_ESCAPE || key == KeyEvent.VK_BACK_SPACE) {
+            controller.closeOptions();
+            return;
+        }
+        if (key == KeyEvent.VK_F) {
+            controller.toggleFog();
+            return;
+        }
+
+        if (controller.getPendingMode().challenge()) {
+            ChallengeDifficulty[] levels = ChallengeDifficulty.values();
+            int index = numberIndex(e);
+            if (index >= 0 && index < levels.length) controller.startChallenge(levels[index]);
+            return;
+        }
+
         switch (key) {
-            case KeyEvent.VK_S: controller.openSettings(); break;
             case KeyEvent.VK_N: controller.toggleNemesis(); break;
             case KeyEvent.VK_P: controller.togglePortals(); break;
             case KeyEvent.VK_W: controller.toggleWrap(); break;
-            default:
-                int index = key - KeyEvent.VK_1;
-                if (index >= 0 && index < GameModes.ALL.size()) {
-                    controller.startGame(GameModes.ALL.get(index));
-                }
+            case KeyEvent.VK_ENTER: controller.startGame(controller.getPendingMode()); break;
+            default: break;
         }
+    }
+
+    private void readyKey(int key) {
+        Direction d = directionFor(key);
+        if (key == KeyEvent.VK_ESCAPE) controller.pauseGame();
+        else if (key == KeyEvent.VK_M) controller.goToMenu();
+        else if (d != null) controller.startFromInput(d);
+    }
+
+    /** 0 for key 1, 1 for key 2 and so on, from the top row or the number pad. -1 for other keys. */
+    private static int numberIndex(KeyEvent e) {
+        int key = e.getKeyCode();
+        if (key >= KeyEvent.VK_1 && key <= KeyEvent.VK_9) return key - KeyEvent.VK_1;
+        if (key >= KeyEvent.VK_NUMPAD1 && key <= KeyEvent.VK_NUMPAD9) return key - KeyEvent.VK_NUMPAD1;
+
+        // With Num Lock off, the pad sends navigation keys instead of digits.
+        if (e.getKeyLocation() == KeyEvent.KEY_LOCATION_NUMPAD) {
+            if (key == KeyEvent.VK_END) return 0;
+            if (key == KeyEvent.VK_DOWN || key == KeyEvent.VK_KP_DOWN) return 1;
+            if (key == KeyEvent.VK_PAGE_DOWN) return 2;
+        }
+        return -1;
     }
 
     private void pauseKey(int key) {

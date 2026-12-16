@@ -1,3 +1,3 @@
 package snake.control;
 
-public enum GameState { MENU, COUNTDOWN, PLAYING, PAUSED, DYING, GAME_OVER }
+public enum GameState { MENU, COUNTDOWN, READY, PLAYING, PAUSED, DYING, GAME_OVER }

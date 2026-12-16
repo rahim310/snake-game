@@ -47,7 +47,9 @@ public class GamePanel extends JPanel {
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
+        GameState state = controller.getState();
         renderer.render((Graphics2D) g, controller.getGame(), controller.getPopup(),
-                controller.getState() != GameState.MENU, controller.getCountdown(), controller.getMenuSnake());
+                state != GameState.MENU, controller.getCountdown(),
+                state == GameState.READY, controller.getMenuSnake());
     }
 }

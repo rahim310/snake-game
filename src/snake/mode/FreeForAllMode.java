@@ -39,5 +39,5 @@ public class FreeForAllMode implements GameMode {
     public int startObstacles() { return OBSTACLES; }
 
     @Override
-    public boolean acceptsToggles() { return false; }
+    public boolean acceptsModifiers() { return false; }
 }

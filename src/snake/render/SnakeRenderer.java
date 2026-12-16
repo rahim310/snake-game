@@ -11,10 +11,14 @@ import snake.core.Direction;
 import snake.core.Layout;
 import snake.core.Snake;
 import snake.resources.Skin;
-
+import java.awt.AlphaComposite;
+import java.awt.RenderingHints;
+import java.awt.geom.AffineTransform;
 /** Sprite snakes, gliding between ticks. */
 final class SnakeRenderer {
     private SnakeRenderer() {}
+    private static final BufferedImage CORNER_BUFFER =
+    new BufferedImage(Layout.CELL, Layout.CELL, BufferedImage.TYPE_INT_ARGB);
 
     interface CellPainter {
         void paint(int x, int y);
@@ -55,11 +59,20 @@ final class SnakeRenderer {
         }
     }
 
-    private static void drawGliding(Graphics2D g, Snake snake, List<Point> cells, Skin skin,
+private static void drawGliding(Graphics2D g, Snake snake, List<Point> cells, Skin skin,
                                     SnakeShape shape, int shift) {
         for (int i = 2; i < cells.size() - 1; i++) {
             Point p = cells.get(i);
-            drawAt(g, shape.bodyImage(skin, p, cells.get(i - 1), cells.get(i + 1)), p);
+            Direction toAhead = shape.linkDirection(p, cells.get(i - 1), true);
+            Direction toBehind = shape.linkDirection(p, cells.get(i + 1), false);
+            BufferedImage img = shape.bodyImage(skin, p, cells.get(i - 1), cells.get(i + 1));
+            if (toAhead.isOpposite(toBehind)) {
+                inCell(g, p, () -> drawScrollingBody(g, img, p, toAhead, shift));
+            } else if (skin.bodyCorner != null) {
+                drawScrollingCorner(g, img, p, toAhead, toBehind, shift);
+            } else {
+                drawAt(g, img, p);
+            }
         }
         drawTail(g, snake, cells, skin, shape, shift);
         drawNeckAndHead(g, snake, cells, skin, shape, shift);
@@ -82,10 +95,23 @@ final class SnakeRenderer {
         CellPainter painter = (x, y) -> g.drawImage(img, x, y, null);
 
         if (moveDir == toAhead) {
-            if (last >= 2) drawStrip(g, skin.body.get(toAhead), tail, toAhead, Layout.CELL - shift);
+            if (last >= 2) {
+                Shape old = g.getClip();
+                g.clip(strip(tail, toAhead, Layout.CELL - shift));
+                drawScrollingBody(g, skin.body.get(toAhead), tail, toAhead, shift);
+                g.setClip(old);
+            }
             glide(g, previous, tail, moveDir, shift, painter);
         } else {
-            if (last >= 2) drawAt(g, shape.bodyImage(skin, tail, cells.get(last - 1), previous), tail);
+            if (last >= 2) {
+                Direction toBehind = shape.linkDirection(tail, previous, false);
+                BufferedImage cornerImg = shape.bodyImage(skin, tail, cells.get(last - 1), previous);
+                if (skin.bodyCorner != null) {
+                    drawScrollingCorner(g, cornerImg, tail, toAhead, toBehind, shift);
+                } else {
+                    drawAt(g, cornerImg, tail);
+                }
+            }
             inCell(g, previous, () -> painter.paint(
                     Layout.cellX(previous.x) + moveDir.dx * shift,
                     Layout.cellY(previous.y) + moveDir.dy * shift));
@@ -103,7 +129,12 @@ final class SnakeRenderer {
             Direction toBehind = shape.linkDirection(neck, behind, false);
             BufferedImage neckImg = shape.bodyImage(skin, neck, head, behind);
             if (headDir.isOpposite(toBehind)) {
-                drawStrip(g, neckImg, neck, toBehind, Math.min(Layout.CELL, shift + Layout.CELL / 2));
+                Shape old = g.getClip();
+                g.clip(strip(neck, toBehind, Math.min(Layout.CELL, shift + Layout.CELL / 2)));
+                drawScrollingBody(g, neckImg, neck, headDir, shift);
+                g.setClip(old);
+            } else if (skin.bodyCorner != null) {
+                drawScrollingCorner(g, neckImg, neck, headDir, toBehind, shift);
             } else {
                 drawAt(g, neckImg, neck);
             }
@@ -111,6 +142,48 @@ final class SnakeRenderer {
 
         BufferedImage headImg = skin.head.get(snake.getDirection());
         glide(g, neck, head, headDir, shift, (x, y) -> g.drawImage(headImg, x, y, null));
+    }
+
+private static void drawScrollingBody(Graphics2D g, BufferedImage img, Point cell,
+                                          Direction dir, int shift) {
+        int x = Layout.cellX(cell.x);
+        int y = Layout.cellY(cell.y);
+        int rest = Layout.CELL - shift;
+        g.drawImage(img, x + dir.dx * shift, y + dir.dy * shift, null);
+        g.drawImage(img, x - dir.dx * rest, y - dir.dy * rest, null);
+    }
+
+    private static void drawScrollingCorner(Graphics2D g, BufferedImage img, Point cell,
+                                            Direction toAhead, Direction toBehind, int shift) {
+        if (toAhead == toBehind || toAhead.isOpposite(toBehind)) {
+            drawAt(g, img, cell);
+            return;
+        }
+        int px = (toAhead.dx + toBehind.dx > 0) ? Layout.CELL : 0;
+        int py = (toAhead.dy + toBehind.dy > 0) ? Layout.CELL : 0;
+        int sign = -(toBehind.dx * toAhead.dy - toBehind.dy * toAhead.dx);
+        double angle = sign * (shift / (double) Layout.CELL) * (Math.PI / 2);
+
+        Graphics2D cg = CORNER_BUFFER.createGraphics();
+        try {
+            cg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            cg.setComposite(AlphaComposite.Src);
+            cg.drawImage(img, 0, 0, null);
+
+            cg.setComposite(AlphaComposite.SrcAtop);
+            drawRotated(cg, img, px, py, angle);
+            drawRotated(cg, img, px, py, angle - sign * (Math.PI / 2));
+        } finally {
+            cg.dispose();
+        }
+        drawAt(g, CORNER_BUFFER, cell);
+    }
+
+    private static void drawRotated(Graphics2D g, BufferedImage img, int px, int py, double angle) {
+        AffineTransform old = g.getTransform();
+        g.rotate(angle, px, py);
+        g.drawImage(img, 0, 0, null);
+        g.setTransform(old);
     }
 
     private static void drawAt(Graphics2D g, BufferedImage img, Point cell) {
@@ -145,11 +218,4 @@ final class SnakeRenderer {
         return r;
     }
 
-    private static void drawStrip(Graphics2D g, BufferedImage img, Point cell, Direction edge, int depth) {
-        if (depth <= 0) return;
-        Shape old = g.getClip();
-        g.clip(strip(cell, edge, depth));
-        drawAt(g, img, cell);
-        g.setClip(old);
-    }
 }
