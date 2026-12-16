@@ -1,24 +1,26 @@
 package snake.render;
 
+import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.RenderingHints;
 import java.awt.Shape;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.util.List;
 import snake.core.Direction;
 import snake.core.Layout;
 import snake.core.Snake;
 import snake.resources.Skin;
-import java.awt.AlphaComposite;
-import java.awt.RenderingHints;
-import java.awt.geom.AffineTransform;
+
 /** Sprite snakes, gliding between ticks. */
 final class SnakeRenderer {
     private SnakeRenderer() {}
+
     private static final BufferedImage CORNER_BUFFER =
-    new BufferedImage(Layout.CELL, Layout.CELL, BufferedImage.TYPE_INT_ARGB);
+            new BufferedImage(Layout.CELL, Layout.CELL, BufferedImage.TYPE_INT_ARGB);
 
     interface CellPainter {
         void paint(int x, int y);
@@ -59,7 +61,7 @@ final class SnakeRenderer {
         }
     }
 
-private static void drawGliding(Graphics2D g, Snake snake, List<Point> cells, Skin skin,
+    private static void drawGliding(Graphics2D g, Snake snake, List<Point> cells, Skin skin,
                                     SnakeShape shape, int shift) {
         for (int i = 2; i < cells.size() - 1; i++) {
             Point p = cells.get(i);
@@ -144,7 +146,7 @@ private static void drawGliding(Graphics2D g, Snake snake, List<Point> cells, Sk
         glide(g, neck, head, headDir, shift, (x, y) -> g.drawImage(headImg, x, y, null));
     }
 
-private static void drawScrollingBody(Graphics2D g, BufferedImage img, Point cell,
+    private static void drawScrollingBody(Graphics2D g, BufferedImage img, Point cell,
                                           Direction dir, int shift) {
         int x = Layout.cellX(cell.x);
         int y = Layout.cellY(cell.y);
@@ -217,5 +219,4 @@ private static void drawScrollingBody(Graphics2D g, BufferedImage img, Point cel
         }
         return r;
     }
-
 }

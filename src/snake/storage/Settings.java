@@ -19,9 +19,9 @@ public final class Settings {
     private static final String SPEED_KEY = "speed";
     private static final String SHRINK_KEY = "shrink";
     private static final String AI_KEY = "ai_level";
-    private static final int DEFAULT_VOLUME = 60;
+    private static final int DEFAULT_VOLUME = 70;
     private static final int DEFAULT_SPEED = 100;
-    private static final int DEFAULT_SHRINK_MS = 6000;
+    private static final int DEFAULT_SHRINK_MS = 5000;
     private static final int DEFAULT_AI_LEVEL = 3;
     private static final int MIN_DELAY_MS = 20;
 

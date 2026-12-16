@@ -9,7 +9,6 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Random;
 import snake.core.Direction;
-import snake.core.Grid;
 import snake.core.Layout;
 import snake.core.Snake;
 import snake.mode.ChallengeDifficulty;
@@ -105,7 +104,7 @@ final class ChallengeManager {
         Point flagRoom = new Point(ROOMS_X - 1, random.nextInt(ROOMS_Y));
         Point root = new Point(LEAD_IN, startRow);
 
-        boolean[][] visited = new boolean[ROOMS_X][ROOMS_Y];
+        boolean[][] visited = maze.reached;
         // The lead-in rooms stay out of the maze, so the corridor leaves them in a straight line.
         for (int i = 0; i < LEAD_IN; i++) visited[i][startRow] = true;
 
@@ -124,11 +123,7 @@ final class ChallengeManager {
             maze.parent[next.x][next.y] = room;
             stack.push(next);
         }
-
-        for (int x = 0; x < ROOMS_X; x++) {
-            for (int y = 0; y < ROOMS_Y; y++) maze.reached[x][y] = visited[x][y];
-        }
-        for (int i = 0; i < LEAD_IN; i++) maze.reached[i][startRow] = false;
+        for (int i = 0; i < LEAD_IN; i++) visited[i][startRow] = false;
 
         List<Point> rooms = new ArrayList<>();
         for (Point r = flagRoom; r != null; r = maze.parent[r.x][r.y]) rooms.add(r);   // flag back to root
@@ -228,8 +223,8 @@ final class ChallengeManager {
             int nx = room.x + d.dx;
             int ny = room.y + d.dy;
             if (nx < 0 || nx >= ROOMS_X || ny < 0 || ny >= ROOMS_Y) continue;
-            if (nx == 1 && ny == maze.startRow) continue;   // keeps the starting corridor straight
-            if (!floor[2 * nx][2 * ny]) continue;           // do not reconnect to pruned rooms
+            if (nx == LEAD_IN - 1 && ny == maze.startRow) continue;   // keeps the starting corridor straight
+            if (!floor[2 * nx][2 * ny]) continue;                     // do not reconnect to pruned rooms
             if (floor[room.x + nx][room.y + ny]) continue;
 
             int gx = room.x + nx;
@@ -384,9 +379,9 @@ final class ChallengeManager {
         Direction facing = flipX ? Direction.LEFT : Direction.RIGHT;
         board.player = new Snake(body, facing);
 
-        Point flagRoom = maze.solution.get(maze.solution.size() - 1);
-        board.flag = mirror(2 * flagRoom.x, 2 * flagRoom.y, flipX, flipY);
-        shortestPath = stepsToFlag(board.player.getHead(), facing, board.flag);
+        Point goal = flagCell(maze);
+        board.flag = mirror(goal.x, goal.y, flipX, flipY);
+        shortestPath = stepsToFlag(floor, startHead(maze), Direction.RIGHT, goal);   // mirroring keeps distances
     }
 
     private static Point mirror(int x, int y, boolean flipX, boolean flipY) {
@@ -416,28 +411,5 @@ final class ChallengeManager {
             }
         }
         return -1;
-    }
-
-    /** Breadth-first search over the placed obstacles. The snake cannot turn back on its first step. */
-    private int stepsToFlag(Point from, Direction facing, Point flag) {
-        int[][] dist = new int[Layout.COLS][Layout.ROWS];
-        for (int[] column : dist) Arrays.fill(column, -1);
-
-        Deque<Point> queue = new ArrayDeque<>();
-        dist[from.x][from.y] = 0;
-        queue.add(from);
-        while (!queue.isEmpty()) {
-            Point p = queue.poll();
-            if (p.equals(flag)) return dist[p.x][p.y];
-
-            for (Direction d : Direction.values()) {
-                if (p.equals(from) && d.isOpposite(facing)) continue;
-                Point n = new Point(p.x + d.dx, p.y + d.dy);
-                if (!Grid.inBounds(n) || board.obstacles.contains(n) || dist[n.x][n.y] >= 0) continue;
-                dist[n.x][n.y] = dist[p.x][p.y] + 1;
-                queue.add(n);
-            }
-        }
-        return -1;   // cannot happen: the maze reaches every room
     }
 }

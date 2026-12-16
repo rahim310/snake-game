@@ -74,7 +74,7 @@ final class FogRenderer {
     }
 
     /** Head center in grid pixels, following the glide. */
-    private float[] headCenter(Snake snake, boolean alive, SnakeShape shape, int stepMs) {
+    private static float[] headCenter(Snake snake, boolean alive, SnakeShape shape, int stepMs) {
         Point head = snake.getHead();
         float cx = head.x * Layout.CELL + Layout.CELL / 2f;
         float cy = head.y * Layout.CELL + Layout.CELL / 2f;

@@ -194,20 +194,18 @@ final class PopupPainter {
         g.setColor(BUTTON_DROP);
         g.fillRect(b.bounds.x + 2, b.bounds.y + 3, b.bounds.width - 4, b.bounds.height);
 
-        PixelStyle.Box style = hot ? BUTTON_HOT : BUTTON;
-        Color textShadow = DARK_BROWN;
-        style.draw(g, r);
+        (hot ? BUTTON_HOT : BUTTON).draw(g, r);
 
         int centerX = r.x + r.width / 2;
         boolean twoLines = !b.subtitle.isEmpty();
 
         g.setFont(buttonFont);
         int baseline = twoLines ? r.y + 23 : middleBaseline(g, r);
-        drawCentered(g, b.label, centerX, baseline, BUTTON_TEXT, textShadow, 1);
+        drawCentered(g, b.label, centerX, baseline, BUTTON_TEXT, DARK_BROWN, 1);
 
         if (twoLines) {
             g.setFont(subtitleFont);
-            drawCentered(g, b.subtitle, centerX, r.y + 41, BUTTON_SUB_TEXT, textShadow, 1);
+            drawCentered(g, b.subtitle, centerX, r.y + 41, BUTTON_SUB_TEXT, DARK_BROWN, 1);
         }
 
         if (!b.hint.isEmpty()) {

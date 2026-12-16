@@ -126,12 +126,13 @@ public class GameController {
     }
 
     public void toggleFog() {
-        modifiers.setFog(!modifiers.isFog());
+        if (pendingMode == null) return;
+        modifiers.setFog(pendingMode, !modifiers.isFog(pendingMode));
         refreshToggles();
     }
 
     private void refreshToggles() {
-        screens.syncToggles();
+        screens.syncToggles(pendingMode);
         viewChanged();
     }
 

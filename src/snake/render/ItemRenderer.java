@@ -3,8 +3,8 @@ package snake.render;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Point;
-import java.awt.image.BufferedImage;
 import java.awt.RadialGradientPaint;
+import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.Set;
 import snake.core.Layout;
@@ -27,11 +27,12 @@ final class ItemRenderer {
             new Color(130, 255, 40), new Color(245, 245, 255)
     };
     private static final Color[] GLOW_COLORS = {
-        new Color(255, 225, 120, 85), new Color(255, 225, 120, 0)
-};
-private static final float[] GLOW_STOPS = { 0f, 1f };
-private static final float GLOW_RADIUS = Layout.CELL * 1.3f;
-private static final double GLOW_PULSE_MS = 1800.0;
+            new Color(255, 225, 120, 85), new Color(255, 225, 120, 0)
+    };
+    private static final float[] GLOW_STOPS = { 0f, 1f };
+    private static final float GLOW_RADIUS = Layout.CELL * 1.3f;
+    private static final double GLOW_PULSE_MS = 1800.0;
+
     private final Assets assets;
 
     ItemRenderer(Assets assets) {

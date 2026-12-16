@@ -66,8 +66,7 @@ public class Game {
         boolean nemesis = accepted && modifiers.isNemesis();
         boolean portalsOn = accepted && modifiers.isPortals();
         boolean wrap = accepted && modifiers.isWrap();
-        boolean fog = mode.acceptsFog() && modifiers.isFog();
-        fogRadius = fog ? (mode.challenge() ? CHALLENGE_FOG_RADIUS : FOG_RADIUS) : 0;
+        boolean fog = mode.acceptsFog() && modifiers.isFog(mode);        fogRadius = fog ? (mode.challenge() ? CHALLENGE_FOG_RADIUS : FOG_RADIUS) : 0;
         playerAlive = true;
         won = false;
         placement = 0;

@@ -69,8 +69,7 @@ final class MenuScreens {
                 .withHint("N").withSection("MODIFIERS");
         portals = MenuButton.toggle("Portals", modifiers.isPortals(), controller::togglePortals).withHint("P");
         wrap = MenuButton.toggle("Wrap edges", modifiers.isWrap(), controller::toggleWrap).withHint("W");
-        fog = MenuButton.toggle("Fog", modifiers.isFog(), controller::toggleFog).withHint("F");
-
+        fog = MenuButton.toggle("Fog", modifiers.isFog(mode), controller::toggleFog).withHint("F");
         popup.show(mode.name().toUpperCase(), Popup.NO_INFO,
                 nemesis, portals, wrap, fog,
                 new MenuButton("Start", () -> controller.startGame(mode)).withHint("Enter"),
@@ -93,7 +92,7 @@ final class MenuScreens {
             items.add(b);
         }
 
-        fog = MenuButton.toggle("Fog", modifiers.isFog(), controller::toggleFog)
+        fog = MenuButton.toggle("Fog", modifiers.isFog(mode), controller::toggleFog)
                 .withHint("F").withSection("MODIFIERS");
         items.add(fog);
         items.add(new MenuButton("Back", controller::closeOptions).withHint("Esc"));
@@ -109,11 +108,11 @@ final class MenuScreens {
         fog = null;
     }
 
-    void syncToggles() {
+    void syncToggles(GameMode mode) {
         if (nemesis != null) nemesis.on = modifiers.isNemesis();
         if (portals != null) portals.on = modifiers.isPortals();
         if (wrap != null) wrap.on = modifiers.isWrap();
-        if (fog != null) fog.on = modifiers.isFog();
+        if (fog != null) fog.on = modifiers.isFog(mode);
     }
 
     void showPause() {

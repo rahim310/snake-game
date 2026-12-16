@@ -1,11 +1,14 @@
 package snake.mode;
 
+import java.util.HashSet;
+import java.util.Set;
+
 /** What the player picks before a game: the Endless toggles and the Challenge difficulty. */
 public class Modifiers {
     private boolean nemesis;   // a rival races you for food
     private boolean portals;
     private boolean wrap;      // grid edges are connected
-    private boolean fog;       // you only see the area around your head
+    private final Set<String> fogModes = new HashSet<>();
     private ChallengeDifficulty difficulty = ChallengeDifficulty.MEDIUM;
 
     public boolean isNemesis() { return nemesis; }
@@ -20,9 +23,15 @@ public class Modifiers {
 
     public void setWrap(boolean on) { wrap = on; }
 
-    public boolean isFog() { return fog; }
+    public boolean isFog(GameMode mode) {
+        return mode != null && fogModes.contains(mode.id());
+    }
 
-    public void setFog(boolean on) { fog = on; }
+    public void setFog(GameMode mode, boolean on) {
+        if (mode == null) return;
+        if (on) fogModes.add(mode.id());
+        else fogModes.remove(mode.id());
+    }
 
     public ChallengeDifficulty getDifficulty() { return difficulty; }
 
