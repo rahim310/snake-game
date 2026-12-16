@@ -11,7 +11,7 @@ import snake.resources.Assets;
 
 /** Background, frame, checker tint and arena walls. */
 final class BoardRenderer {
-    private static final Color FALLBACK_BACKGROUND = new Color(70, 45, 45);
+    private static final Color FALLBACK_BACKGROUND = new Color(86, 137, 62);
     private static final Color FRAME_TINT = new Color(0, 0, 0, 120);
     private static final Color GRID_TINT_LIGHT = new Color(255, 255, 255, 40);
     private static final Color GRID_TINT_DARK = new Color(255, 255, 255, 10);

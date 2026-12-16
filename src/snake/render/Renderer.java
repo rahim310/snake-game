@@ -15,9 +15,9 @@ import snake.ui.Popup;
 /** Decides what is drawn, in which order. */
 public class Renderer {
     private static final int PLAYER_SLOT = -1;
-    private static final Color PLAYER_COLOR = new Color(0, 100, 255);
-    private static final Color[] RIVAL_COLORS = {
-            new Color(210, 30, 30), new Color(220, 170, 20), new Color(150, 60, 200)
+    private static final Color PLAYER_COLOR = new Color(34, 74, 255);
+    private static final Color[] RIVAL_COLORS = {   // the sprite blue, tinted like the rival skins
+            new Color(255, 12, 12), new Color(255, 202, 12), new Color(177, 12, 255)
     };
 
     private final Assets assets;

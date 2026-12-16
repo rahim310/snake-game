@@ -12,7 +12,7 @@ import snake.resources.Skin;
 
 /** Shaking, fading bodies and their explosions. */
 final class DeathRenderer {
-    private static final Color FALLBACK_EXPLOSION = new Color(255, 140, 30);
+    private static final Color FALLBACK_EXPLOSION = new Color(162, 59, 11);
     private static final double SHAKE_PX = 4.5;
     private static final float POP_MS = 120f;
     private static final float MIN_SCALE = 0.4f;

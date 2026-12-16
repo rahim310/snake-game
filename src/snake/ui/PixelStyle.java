@@ -13,32 +13,47 @@ public final class PixelStyle {
     public static final Color TITLE_TEXT = new Color(255, 238, 190);
 
     static final Color DARK_BROWN = new Color(38, 22, 10);
-    static final Color DIM = new Color(8, 28, 12, 120);
+    static final Color DIM = new Color(8, 28, 12, 150);
+    static final Color PANEL_DROP = new Color(0, 0, 0, 90);
+    static final Color BUTTON_DROP = new Color(0, 0, 0, 70);
+
     static final Color GOLD = new Color(240, 200, 70);
+    static final Color GOLD_DARK = new Color(150, 110, 30);
+    static final Color RIM = new Color(240, 200, 70, 110);
+    static final Color SPECK_LIGHT = new Color(48, 94, 52);
+    static final Color SPECK_DARK = new Color(30, 62, 34);
+
     static final Color SLIDER_TRACK = new Color(10, 24, 13);
     static final Color SLIDER_SHINE = new Color(255, 232, 140);
     static final Color BADGE_FILL = new Color(60, 36, 16);
     static final Color BADGE_TEXT = new Color(255, 224, 160);
     static final Color TOGGLE_BADGE_TEXT = new Color(200, 226, 180);
-    static final Color INFO_TEXT = new Color(208, 228, 190);
     static final Color HEADER_TEXT = new Color(150, 184, 140);
     static final Color TOGGLE_TEXT_OFF = new Color(170, 196, 160);
     static final Color BUTTON_TEXT = new Color(255, 246, 224);
     static final Color BUTTON_SUB_TEXT = new Color(238, 212, 172);
 
+    static final Color SWITCH_ON = new Color(86, 170, 70);
+    static final Color SWITCH_ON_LIGHT = new Color(140, 220, 100);
+    static final Color SWITCH_OFF = new Color(10, 24, 13);
+    static final Color KNOB_OFF = new Color(150, 170, 142);
+    static final Color KNOB_OFF_SHADOW = new Color(100, 120, 96);
+
     static final Box PANEL = new Box(DARK_GREEN,
             new Color(36, 74, 40), new Color(72, 128, 66), new Color(24, 52, 28));
 
-    // Buttons are brown; toggles, tabs and sliders are green.
-    private static final Color BUTTON_SHADOW = new Color(96, 62, 34);
+    // Wood buttons, apple-red primary buttons, leaf-green toggles/tabs/sliders.
+    // A gold outline means "hovered or focused".
+    private static final Color WOOD_SHADOW = new Color(96, 62, 34);
     private static final Color GREEN_SHADOW = new Color(16, 36, 20);
+
     static final Box BUTTON = new Box(DARK_BROWN,
-            new Color(134, 92, 52), new Color(184, 138, 86), BUTTON_SHADOW);
-    static final Box BUTTON_HOT = new Box(DARK_BROWN,
-            new Color(160, 114, 68), new Color(214, 170, 114), BUTTON_SHADOW);
+            new Color(134, 92, 52), new Color(184, 138, 86), WOOD_SHADOW);
+    static final Box BUTTON_HOT = new Box(GOLD,
+            new Color(160, 114, 68), new Color(214, 170, 114), WOOD_SHADOW);
     static final Box GREEN = new Box(DARK_GREEN,
             new Color(26, 54, 30), new Color(52, 98, 56), GREEN_SHADOW);
-    static final Box GREEN_HOT = new Box(DARK_GREEN,
+    static final Box GREEN_HOT = new Box(GOLD,
             new Color(40, 82, 46), new Color(84, 140, 78), GREEN_SHADOW);
 
     static final class Box {

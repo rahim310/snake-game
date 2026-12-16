@@ -12,11 +12,14 @@ public class Popup {
 
     public static final String[] NO_INFO = new String[0];
 
+    private static final int INTRO_MS = 140;
+
     private final PopupPainter painter = new PopupPainter();
     private final List<MenuButton> buttons = new ArrayList<>();
     private final List<PopupLayout.Header> headers = new ArrayList<>();
     private final Rectangle box = new Rectangle();
     private boolean visible;
+    private long shownAt;
     private String title = "";
     private String[] info = NO_INFO;
     private MenuButton hovered;
@@ -33,6 +36,7 @@ public class Popup {
         this.info = info;
         buttons.addAll(Arrays.asList(newButtons));
         visible = true;
+        shownAt = System.currentTimeMillis();
         PopupLayout.arrange(buttons, info.length, minHeight, box, headers);
     }
 
@@ -47,8 +51,9 @@ public class Popup {
 
     public void draw(Graphics2D g) {
         if (!visible) return;
+        float intro = Math.min(1f, (System.currentTimeMillis() - shownAt) / (float) INTRO_MS);
         painter.paint(g, box, title, info, headers, buttons,
-                b -> b == hovered || b == dragging || b == focused);
+                b -> b == hovered || b == dragging || b == focused, intro);
     }
 
     public boolean isHovering() { return hovered != null; }
@@ -64,12 +69,20 @@ public class Popup {
     public boolean setHovered(MenuButton b) {
         if (b == hovered) return false;
         hovered = b;
+        if (b instanceof Slider) {
+            focused = (Slider) b;
+        } else if (b != null) {
+            focused = null;
+        }
         return true;
     }
 
     public Slider getFocused() { return focused; }
 
-    public void setFocused(Slider s) { focused = s; }
+    public void setFocused(Slider s) {
+        focused = s;
+        if (s != null) hovered = null;
+    }
 
     public void beginDrag(Slider slider, int x) {
         dragging = slider;

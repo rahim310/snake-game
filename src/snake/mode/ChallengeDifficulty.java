@@ -2,8 +2,8 @@ package snake.mode;
 
 public enum ChallengeDifficulty {
     EASY("Easy", "Open ground, many routes", false, 0.70, 0.45, 0),
-    MEDIUM("Medium", "Loops and wider corners", false, 0.25, 0.15, 40),
-    HARD("Hard", "Long winding maze, no dead ends", false, 0.05, 0.0, 60),
+    MEDIUM("Medium", "Loops and wider corners", false, 0.32, 0.22, 40),
+    HARD("Hard", "Long winding maze, no dead ends", false, 0.16, 0.12, 60),
     KAIZO("Kaizo", "One winding corridor, no mercy", true, 0.0, 0.0, 0);
 
     private final String label;

@@ -25,11 +25,11 @@ final class RivalManager {
     private static final int POINTS_PER_NEMESIS_KILL = 50;
 
     // AI skill. Sloppiness is noise on move scores; the percents are chances per tick.
-    private static final int NEMESIS_SLOPPINESS = 30;
-    private static final int NEMESIS_MISTAKE_PERCENT = 12;
+    private static final int NEMESIS_SLOPPINESS = 80;
+    private static final int NEMESIS_MISTAKE_PERCENT = 28;
     // Free For All at normal difficulty, per slot: red, gold, purple.
     private static final int[] BATTLE_SLOPPINESS = { 30, 60, 100 };
-    private static final int[] BATTLE_MISTAKE_PERCENT = { 10, 20, 36 };   // random safe move
+    private static final int[] BATTLE_MISTAKE_PERCENT = { 10, 22, 36 };   // random safe move
     private static final int[] BATTLE_BLUNDER_PERCENT = { 5, 10, 24 };    // random move that can kill
     private int vision;   // fog radius, 0 = sees everything
     private final Board board;

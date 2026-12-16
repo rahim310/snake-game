@@ -22,7 +22,7 @@ final class PopupLayout {
     private static final int TAB_H = 34;
     private static final int TAB_GAP = 6;
     private static final int TAB_BELOW_GAP = 16;
-    private static final int TOGGLE_W = 240;
+    private static final int TOGGLE_W = 280;
     private static final int TOGGLE_H = 32;
     private static final int TOGGLE_GAP = 8;
     private static final int SECTION_H = 44;

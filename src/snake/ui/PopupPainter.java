@@ -2,54 +2,76 @@ package snake.ui;
 
 import static snake.ui.PixelStyle.*;
 
-import java.awt.BasicStroke;
+import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
-import java.awt.Stroke;
+import java.awt.Shape;
+import java.awt.image.BufferedImage;
 import java.util.List;
+import java.util.Random;
 import java.util.function.Predicate;
 import snake.core.Layout;
 
 final class PopupPainter {
 
-    private static final int CHECK = 16;
     private static final int BADGE_H = 20;
     private static final int SLIDER_PAD = 16;
-    private static final int KNOB_W = 10;
-    private static final int KNOB_H = 22;
+    private static final int APPLE_SCALE = 2;
+    private static final int APPLE_W = PixelIcons.width(PixelIcons.APPLE, APPLE_SCALE);
+    private static final int APPLE_H = PixelIcons.height(PixelIcons.APPLE, APPLE_SCALE);
+    private static final int SWITCH_W = 38;
+    private static final int SWITCH_H = 18;
+    private static final int SWITCH_KNOB = 12;
+    private static final int LIFT = 2;             // hovered buttons rise by this much
+    private static final int INTRO_SLIDE = 12;     // pixels the popup rises while it fades in
+    private static final int TITLE_EXTRUDE = 3;
 
     private final Font titleFont = new Font("SansSerif", Font.BOLD, 32);
-    private final Font textFont = new Font("SansSerif", Font.PLAIN, 18);
+    private final Font infoFont = new Font("SansSerif", Font.BOLD, 20);
     private final Font buttonFont = new Font("SansSerif", Font.BOLD, 18);
     private final Font subtitleFont = new Font("SansSerif", Font.PLAIN, 12);
     private final Font toggleFont = new Font("SansSerif", Font.BOLD, 16);
     private final Font headerFont = new Font("SansSerif", Font.BOLD, 14);
     private final Font hintFont = new Font("SansSerif", Font.BOLD, 12);
 
-    void paint(Graphics2D g, Rectangle box, String title, String[] info, List<PopupLayout.Header> headers,
-               List<MenuButton> buttons, Predicate<MenuButton> isHot) {
+    private BufferedImage panelImage;   // textured panel, redrawn only when the size changes
+
+    /** intro: 0 when the popup has just opened, 1 once it has settled. */
+    void paint(Graphics2D g, Rectangle box, String title, String[] info,
+               List<PopupLayout.Header> headers, List<MenuButton> buttons,
+               Predicate<MenuButton> isHot, float intro) {
         g.setColor(DIM);
         g.fillRect(Layout.GRID_X, Layout.GRID_Y, Layout.GRID_W, Layout.GRID_H);
-        PANEL.draw(g, box);
+
+        float eased = 1f - (1f - intro) * (1f - intro) * (1f - intro);
+        Graphics2D p = (Graphics2D) g.create();
+        try {
+            p.translate(0, Math.round((1f - eased) * INTRO_SLIDE));
+            if (eased < 1f) p.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, eased));
+            paintContents(p, box, title, info, headers, buttons, isHot);
+        } finally {
+            p.dispose();
+        }
+    }
+
+    private void paintContents(Graphics2D g, Rectangle box, String title, String[] info,
+                               List<PopupLayout.Header> headers, List<MenuButton> buttons,
+                               Predicate<MenuButton> isHot) {
+        g.setColor(PANEL_DROP);
+        g.fillRect(box.x + 6, box.y + 8, box.width, box.height);
+        drawPanel(g, box);
 
         int centerX = box.x + box.width / 2;
+        drawTitle(g, title, centerX, box.y + 46);
+        drawDivider(g, box, centerX);
 
-        g.setFont(titleFont);
-        drawCentered(g, title, centerX, box.y + 46, TITLE_TEXT, DARK_GREEN, 2);
-
-        // Groove under the title.
-        g.setColor(PANEL.shadow);
-        g.fillRect(box.x + 24, box.y + 56, box.width - 48, 2);
-        g.setColor(PANEL.light);
-        g.fillRect(box.x + 24, box.y + 58, box.width - 48, 2);
-
-        g.setFont(textFont);
+        g.setFont(infoFont);
         for (int i = 0; i < info.length; i++) {
             int y = box.y + PopupLayout.TITLE_H + i * PopupLayout.INFO_LINE_H + 20;
-            drawCentered(g, info[i], centerX, y, INFO_TEXT, DARK_GREEN, 1);
+            drawCentered(g, info[i], centerX, y, TITLE_TEXT, DARK_GREEN, 1);
         }
 
         for (PopupLayout.Header header : headers) {
@@ -67,24 +89,136 @@ final class PopupPainter {
         }
     }
 
+    // ---- panel -------------------------------------------------------------------------
+
+    private void drawPanel(Graphics2D g, Rectangle box) {
+        if (panelImage == null || panelImage.getWidth() != box.width || panelImage.getHeight() != box.height) {
+            panelImage = renderPanel(box.width, box.height);
+        }
+        g.drawImage(panelImage, box.x, box.y, null);
+    }
+
+    private static BufferedImage renderPanel(int w, int h) {
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            PANEL.draw(g, new Rectangle(0, 0, w, h));
+
+            // Grass-like speckles. A fixed seed keeps the pattern the same every time.
+            Random rnd = new Random(42);
+            for (int y = 6; y < h - 8; y += 4) {
+                for (int x = 6; x < w - 8; x += 4) {
+                    int roll = rnd.nextInt(100);
+                    if (roll < 5) {
+                        g.setColor(SPECK_LIGHT);
+                        g.fillRect(x, y, 2, 2);
+                    } else if (roll < 10) {
+                        g.setColor(SPECK_DARK);
+                        g.fillRect(x, y, 2, 2);
+                    }
+                }
+            }
+
+            g.setColor(RIM);
+            g.fillRect(8, 8, w - 16, 2);
+            g.fillRect(8, h - 10, w - 16, 2);
+            g.fillRect(8, 8, 2, h - 16);
+            g.fillRect(w - 10, 8, 2, h - 16);
+
+            rivet(g, 6, 6);
+            rivet(g, w - 12, 6);
+            rivet(g, 6, h - 12);
+            rivet(g, w - 12, h - 12);
+        } finally {
+            g.dispose();
+        }
+        return img;
+    }
+
+    private static void rivet(Graphics2D g, int x, int y) {
+        g.setColor(DARK_GREEN);
+        g.fillRect(x, y, 6, 6);
+        g.setColor(GOLD);
+        g.fillRect(x + 1, y + 1, 4, 4);
+        g.setColor(SLIDER_SHINE);
+        g.fillRect(x + 1, y + 1, 2, 2);
+    }
+
+    private void drawTitle(Graphics2D g, String text, int centerX, int baseline) {
+        g.setFont(titleFont);
+        FontMetrics fm = g.getFontMetrics();
+        int w = fm.stringWidth(text);
+        int x = centerX - w / 2;
+
+        // Outline and a block of "depth" underneath.
+        g.setColor(DARK_BROWN);
+        for (int d = 1; d <= TITLE_EXTRUDE; d++) g.drawString(text, x, baseline + d);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) g.drawString(text, x + dx, baseline + dy);
+        }
+
+        // Gold face with a cream top half.
+        g.setColor(GOLD);
+        g.drawString(text, x, baseline);
+        Shape old = g.getClip();
+        g.clipRect(x - 2, baseline - fm.getAscent(), w + 4, fm.getAscent() / 2 + 2);
+        g.setColor(TITLE_TEXT);
+        g.drawString(text, x, baseline);
+        g.setClip(old);
+    }
+
+    private void drawDivider(Graphics2D g, Rectangle box, int centerX) {
+        int left = box.x + 24;
+        int right = box.x + box.width - 24;
+        int gap = 16;
+        int y = box.y + 56;
+
+        int leftW = centerX - gap - left;
+        int rightW = right - centerX - gap;
+        g.setColor(PANEL.shadow);
+        g.fillRect(left, y, leftW, 2);
+        g.fillRect(centerX + gap, y, rightW, 2);
+        g.setColor(PANEL.light);
+        g.fillRect(left, y + 2, leftW, 2);
+        g.fillRect(centerX + gap, y + 2, rightW, 2);
+
+        PixelIcons.draw(g, PixelIcons.DIAMOND, centerX - 5, y - 3, 2);
+    }
+
+    // ---- buttons -----------------------------------------------------------------------
+
     private void drawButton(Graphics2D g, MenuButton b, boolean hot) {
-        Rectangle r = b.bounds;
-        (hot ? BUTTON_HOT : BUTTON).draw(g, r);
+        Rectangle r = new Rectangle(b.bounds);
+        if (hot) r.translate(0, -LIFT);
+
+        g.setColor(BUTTON_DROP);
+        g.fillRect(b.bounds.x + 2, b.bounds.y + 3, b.bounds.width - 4, b.bounds.height);
+
+        PixelStyle.Box style = hot ? BUTTON_HOT : BUTTON;
+        Color textShadow = DARK_BROWN;
+        style.draw(g, r);
 
         int centerX = r.x + r.width / 2;
         boolean twoLines = !b.subtitle.isEmpty();
 
         g.setFont(buttonFont);
         int baseline = twoLines ? r.y + 23 : middleBaseline(g, r);
-        drawCentered(g, b.label, centerX, baseline, BUTTON_TEXT, DARK_BROWN, 1);
+        drawCentered(g, b.label, centerX, baseline, BUTTON_TEXT, textShadow, 1);
 
         if (twoLines) {
             g.setFont(subtitleFont);
-            drawCentered(g, b.subtitle, centerX, r.y + 41, BUTTON_SUB_TEXT, DARK_BROWN, 1);
+            drawCentered(g, b.subtitle, centerX, r.y + 41, BUTTON_SUB_TEXT, textShadow, 1);
         }
 
         if (!b.hint.isEmpty()) {
-            drawBadge(g, b.hint, r.x + 10, r.y + (r.height - BADGE_H) / 2, BADGE_FILL, BADGE_TEXT);
+            drawBadge(g, b.hint, r.x + 10, r.y + (r.height - BADGE_H) / 2,
+                    BADGE_FILL, BADGE_TEXT);
+        }
+
+        if (hot) {
+            int bob = (int) ((System.currentTimeMillis() / 300) % 2) * 2;   // two-frame hop
+            PixelIcons.apple(g, r.x + r.width - 10 - APPLE_W,
+                    r.y + (r.height - APPLE_H) / 2 - bob, APPLE_SCALE);
         }
     }
 
@@ -92,37 +226,39 @@ final class PopupPainter {
         Rectangle r = b.bounds;
         (hot ? GREEN_HOT : GREEN).draw(g, r);
 
-        int bx = r.x + 12;
-        int by = r.y + (r.height - CHECK) / 2;
-        drawCheckbox(g, bx, by, b.on);
+        g.setFont(toggleFont);
+        drawShadowed(g, b.label, r.x + 14, middleBaseline(g, r),
+                b.on ? TITLE_TEXT : TOGGLE_TEXT_OFF, DARK_GREEN, 1);
 
-        int regionLeft = bx + CHECK + 8;
-        int regionRight = r.x + r.width - 10;
+        int switchX = r.x + r.width - 12 - SWITCH_W;
+        int switchY = r.y + (r.height - SWITCH_H) / 2;
+        drawSwitch(g, switchX, switchY, b.on);
+
         if (!b.hint.isEmpty()) {
             int badgeW = badgeWidth(g, b.hint);
-            drawBadge(g, b.hint, r.x + r.width - 8 - badgeW, r.y + (r.height - BADGE_H) / 2,
+            drawBadge(g, b.hint, switchX - 10 - badgeW, r.y + (r.height - BADGE_H) / 2,
                     DARK_GREEN, TOGGLE_BADGE_TEXT);
-            regionRight = r.x + r.width - 8 - badgeW - 6;
         }
-
-        g.setFont(toggleFont);
-        drawCentered(g, b.label, (regionLeft + regionRight) / 2, middleBaseline(g, r),
-                b.on ? TITLE_TEXT : TOGGLE_TEXT_OFF, DARK_GREEN, 1);
     }
 
-    private void drawCheckbox(Graphics2D g, int x, int y, boolean on) {
-        g.setColor(PANEL.light);
-        g.fillRect(x, y, CHECK, CHECK);
-        g.setColor(on ? GOLD : DARK_GREEN);
-        g.fillRect(x + 2, y + 2, CHECK - 4, CHECK - 4);
-        if (!on) return;
+    private void drawSwitch(Graphics2D g, int x, int y, boolean on) {
+        g.setColor(DARK_GREEN);
+        g.fillRect(x + 2, y, SWITCH_W - 4, SWITCH_H);
+        g.fillRect(x, y + 2, SWITCH_W, SWITCH_H - 4);
 
-        Stroke old = g.getStroke();
-        g.setStroke(new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        g.setColor(DARK_BROWN);
-        g.drawLine(x + 4, y + 8, x + 7, y + 11);
-        g.drawLine(x + 7, y + 11, x + 12, y + 5);
-        g.setStroke(old);
+        g.setColor(on ? SWITCH_ON : SWITCH_OFF);
+        g.fillRect(x + 2, y + 2, SWITCH_W - 4, SWITCH_H - 4);
+        if (on) {
+            g.setColor(SWITCH_ON_LIGHT);
+            g.fillRect(x + 2, y + 2, SWITCH_W - 4, 3);
+        }
+
+        int knobX = on ? x + SWITCH_W - 3 - SWITCH_KNOB : x + 3;
+        int knobY = y + (SWITCH_H - SWITCH_KNOB) / 2;
+        g.setColor(on ? TITLE_TEXT : KNOB_OFF);
+        g.fillRect(knobX, knobY, SWITCH_KNOB, SWITCH_KNOB);
+        g.setColor(on ? GOLD : KNOB_OFF_SHADOW);
+        g.fillRect(knobX, knobY + SWITCH_KNOB - 2, SWITCH_KNOB, 2);
     }
 
     private void drawTab(Graphics2D g, MenuButton b, boolean hot) {
@@ -133,6 +269,11 @@ final class PopupPainter {
         drawCentered(g, b.label, r.x + r.width / 2, middleBaseline(g, r),
                 b.on ? BUTTON_TEXT : TOGGLE_TEXT_OFF,
                 b.on ? DARK_BROWN : DARK_GREEN, 1);
+
+        if (b.on) {
+            g.setColor(GOLD);
+            g.fillRect(r.x + 10, r.y + r.height - 7, r.width - 20, 2);
+        }
     }
 
     private void drawSlider(Graphics2D g, Slider s, boolean hot) {
@@ -160,8 +301,8 @@ final class PopupPainter {
             g.fillRect(t.x, t.y, fill, 3);
         }
 
-        Rectangle knob = new Rectangle(t.x + fill - KNOB_W / 2, t.y + t.height / 2 - KNOB_H / 2, KNOB_W, KNOB_H);
-        (hot ? BUTTON_HOT : BUTTON).draw(g, knob);
+        // The knob is an apple.
+        PixelIcons.apple(g, t.x + fill - APPLE_W / 2, t.y + t.height / 2 - APPLE_H / 2, APPLE_SCALE);
     }
 
     private void drawSectionHeader(Graphics2D g, Rectangle box, PopupLayout.Header header) {
@@ -180,6 +321,8 @@ final class PopupPainter {
         g.fillRect(left, header.y - 1, leftEnd - left, 2);
         g.fillRect(rightStart, header.y - 1, right - rightStart, 2);
     }
+
+    // ---- helpers -----------------------------------------------------------------------
 
     /** Baseline that centers the current font vertically in r. */
     private static int middleBaseline(Graphics2D g, Rectangle r) {

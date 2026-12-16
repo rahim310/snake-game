@@ -74,6 +74,10 @@ final class SettingsScreen {
     void moveFocus(int direction) {
         if (sliders.isEmpty()) return;
 
+        if (popup.getFocused() == null) {
+            popup.setFocused(sliders.get(direction > 0 ? 0 : sliders.size() - 1));
+            return;
+        }
         int i = Math.max(0, sliders.indexOf(popup.getFocused()));
         popup.setFocused(sliders.get(Math.floorMod(i + direction, sliders.size())));
     }
