@@ -1,0 +1,61 @@
+package snake.game;
+
+import java.awt.Point;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import snake.core.Direction;
+import snake.core.Grid;
+import snake.core.Layout;
+
+final class ObstacleManager {
+    private static final int EARLY_OBSTACLES = 10;        // one per food for the first 10 foods
+    private static final int FOODS_PER_LATE_OBSTACLE = 2;
+    private static final int MAX_OBSTACLES = 30;
+    private static final int SAFE_RADIUS = 3;
+    private static final int EDGE_MARGIN = 1;
+
+    private final Board board;
+    private final Random random;
+
+    ObstacleManager(Board board, Random random) {
+        this.board = board;
+        this.random = random;
+    }
+
+    /** Adds obstacles until there are as many as earned, or the mode's minimum. */
+    void refill(int foodsEaten, int minimum) {
+        int earned = foodsEaten <= EARLY_OBSTACLES
+                ? foodsEaten
+                : EARLY_OBSTACLES + (foodsEaten - EARLY_OBSTACLES) / FOODS_PER_LATE_OBSTACLE;
+        int count = Math.max(minimum, Math.min(MAX_OBSTACLES, earned));
+        while (board.obstacles.size() < count) {
+            if (!spawn()) break;
+        }
+    }
+
+    private boolean spawn() {
+        Point head = board.player.getHead();
+        List<Point> candidates = new ArrayList<>();
+        for (Point p : board.freeCells()) {
+            if (isOnEdge(p) || nextToPortal(p)) continue;   // next to a portal it could box the exit in
+            if (Grid.chebyshev(p, head, board.wrap) > SAFE_RADIUS) candidates.add(p);
+        }
+        if (candidates.isEmpty()) return false;
+
+        board.obstacles.add(candidates.get(random.nextInt(candidates.size())));
+        return true;
+    }
+
+    private static boolean isOnEdge(Point p) {
+        return p.x < EDGE_MARGIN || p.x >= Layout.COLS - EDGE_MARGIN
+                || p.y < EDGE_MARGIN || p.y >= Layout.ROWS - EDGE_MARGIN;
+    }
+
+    private boolean nextToPortal(Point p) {
+        for (Direction d : Direction.values()) {
+            if (board.portalExit(Grid.step(p, d, board.wrap)) != null) return true;
+        }
+        return false;
+    }
+}

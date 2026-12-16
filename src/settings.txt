@@ -1,5 +1,5 @@
 #Snake settings
-#Wed Dec 16 01:48:18 CET 2026
+#Wed Dec 16 02:31:31 CET 2026
 shrink=6000
 speed=100
 volume=70
