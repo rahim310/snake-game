@@ -6,7 +6,7 @@ public class FreeForAllMode implements GameMode {
 
     private static final int TICK_MS = 160;
     private static final int RIVALS = 3;
-    private static final int OBSTACLES = 10;
+    private static final int OBSTACLES = 20;
 
     @Override
     public String id() { return "ffa"; }
