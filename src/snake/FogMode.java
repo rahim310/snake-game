@@ -13,7 +13,10 @@ public class FogMode implements GameMode {
     public String name() { return "Fog of War"; }
 
     @Override
-    public int tickDelay(int score) { return TICK_MS; }
+    public String description() { return "You only see the area around your head"; }
+
+    @Override
+    public int baseDelay(int score) { return TICK_MS; }
 
     @Override
     public int fogRadius() { return VISIBLE_CELLS; }

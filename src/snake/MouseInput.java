@@ -7,7 +7,7 @@ import java.awt.event.MouseEvent;
 import javax.swing.SwingUtilities;
 
 
-/** Clicks and hover on the popup's buttons. */
+/** Clicks, hover and slider dragging on the popup's buttons. */
 public class MouseInput extends MouseAdapter {
 
     private final GameController controller;
@@ -23,8 +23,34 @@ public class MouseInput extends MouseAdapter {
         view.requestFocusInWindow();
         if (!SwingUtilities.isLeftMouseButton(e)) return;
 
-        MenuButton button = controller.getPopup().buttonAt(e.getPoint());
-        if (button != null) button.action.run();
+        Popup popup = controller.getPopup();
+        MenuButton button = popup.buttonAt(e.getPoint());
+        if (button == null) return;
+
+        if (button.kind == MenuButton.Kind.SLIDER) {
+            popup.beginDrag(button, e.getX());
+            controller.viewChanged();
+        } else {
+            button.action.run();
+        }
+    }
+
+    @Override
+    public void mouseDragged(MouseEvent e) {
+        Popup popup = controller.getPopup();
+        if (!popup.isDragging()) return;
+
+        popup.dragTo(e.getX());
+        controller.viewChanged();
+    }
+
+    @Override
+    public void mouseReleased(MouseEvent e) {
+        MenuButton slider = controller.getPopup().endDrag();
+        if (slider != null) {
+            slider.action.run();   // the sample sound at the new volume
+            controller.viewChanged();
+        }
     }
 
     @Override

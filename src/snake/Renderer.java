@@ -26,6 +26,7 @@ public class Renderer {
     private static final Color FALLBACK_GOLDEN_FOOD = new Color(240, 200, 40);
     private static final Color FALLBACK_BAD_FOOD = new Color(110, 40, 140);
     private static final Color FALLBACK_OBSTACLE = new Color(90, 90, 90);
+    private static final Color FALLBACK_EXPLOSION = new Color(255, 140, 30);
 
     private static final Color FRAME_TINT = new Color(0, 0, 0, 120);
 
@@ -34,12 +35,16 @@ public class Renderer {
 
     private static final Color WARN_BRIGHT = new Color(230, 50, 30, 140);
     private static final Color WARN_DIM = new Color(230, 50, 30, 60);
+    private static final int SHRINK_FLASH_MS = 150;   // the warning ring switches between bright and dim this often
 
     private static final Color COUNTDOWN_TEXT = new Color(255, 238, 190);
     private static final Color COUNTDOWN_SHADOW = new Color(14, 32, 17);
 
+    // One colour per portal pair (Game.PORTAL_MAX_PAIRS = 5), picked to be far apart in hue; the last one is white.
+    // Pairs appear in this order, so the first ones are the most different from each other.
     private static final Color[] PORTAL_COLORS = {
-            new Color(0, 170, 255), new Color(255, 140, 0), new Color(190, 70, 255), new Color(60, 220, 120)
+            new Color(0, 215, 255), new Color(255, 135, 0), new Color(255, 50, 185),
+            new Color(130, 255, 40), new Color(245, 245, 255)
     };
     private static final Color PORTAL_CORE = new Color(10, 10, 30);
 
@@ -49,6 +54,11 @@ public class Renderer {
     private static final Color[] HOLE_COLORS = {
             new Color(0, 0, 0, 255), new Color(0, 0, 0, 255), new Color(0, 0, 0, 0)
     };
+
+    private static final double DEATH_SHAKE_PX = 4.5;
+    private static final float EXPLOSION_POP_MS = 120f;
+    private static final float EXPLOSION_MIN_SCALE = 0.4f;
+    private static final float EXPLOSION_MAX_SCALE = 1.15f;
 
     private static final Shape FRAME_AREA = buildFrameArea();
     private static final Direction[] CLOCKWISE = { Direction.RIGHT, Direction.DOWN, Direction.LEFT, Direction.UP };
@@ -96,15 +106,25 @@ public class Renderer {
         drawObstacles(g, game.getObstacles());   // before food and snakes: the oversized sprite must not cover them
         drawFoods(g, game.getFoods(), game.getGoldenFoods());
         drawBadFoods(g, game.getBadFoods());
+
+        List<Game.DyingSnake> dyingSnakes = game.getDyingSnakes();
+        for (Game.DyingSnake dying : dyingSnakes) {
+            drawDyingSnake(g, dying, portals);
+        }
         for (int i = 0; i < game.getRivalSlots(); i++) {
             Snake rival = game.getRival(i);
             if (rival == null) continue;
             drawSnake(g, rival, assets.rivals[i % assets.rivals.length],
                     RIVAL_COLORS[i % RIVAL_COLORS.length], portals, stepMs);
         }
-        drawSnake(g, game.getSnake(), assets.player, SNAKE_COLOR, portals, stepMs);
+        if (game.isPlayerAlive()) {
+            drawSnake(g, game.getSnake(), assets.player, SNAKE_COLOR, portals, stepMs);
+        }
         if (menuSnake != null) {
             drawSnake(g, menuSnake, assets.rivals[0], RIVAL_COLORS[0], portals, GameController.MENU_SNAKE_MS);
+        }
+        for (Game.DyingSnake dying : dyingSnakes) {
+            drawExplosion(g, dying);
         }
 
         if (inGame && game.getMode().fogRadius() > 0) drawFog(g, game, stepMs);
@@ -158,7 +178,8 @@ public class Renderer {
             ring.append(new Rectangle(ax, ay, aw, ah), false);
             ring.append(new Rectangle(ax + Layout.CELL, ay + Layout.CELL,
                     aw - 2 * Layout.CELL, ah - 2 * Layout.CELL), false);
-            g.setColor(game.getTicksToShrink() % 2 == 0 ? WARN_BRIGHT : WARN_DIM);
+            // Flashes on the clock, not on the tick count: the tick length depends on the speed setting.
+            g.setColor((System.currentTimeMillis() / SHRINK_FLASH_MS) % 2 == 0 ? WARN_BRIGHT : WARN_DIM);
             g.fill(ring);
         }
     }
@@ -279,7 +300,7 @@ public class Renderer {
         f.fillRect(0, 0, Layout.GRID_W, Layout.GRID_H);
 
         f.setComposite(AlphaComposite.DstOut);   // every hole erases darkness
-        float[] headPos = visualHeadCenter(game.getSnake(), game.getPortals(), stepMs);
+        float[] headPos = visualHeadCenter(game.getSnake(), game.isPlayerAlive(), game.getPortals(), stepMs);
         float radius = game.getMode().fogRadius() * Layout.CELL;
         int copies = game.isWrap() ? 1 : 0;      // with wrap, the grid is repeated one step in every direction
         for (int ox = -copies; ox <= copies; ox++) {
@@ -297,13 +318,13 @@ public class Renderer {
     }
 
     /** Gliding head center in grid-local pixels so the fog hole moves smoothly with the head. */
-    private float[] visualHeadCenter(Snake snake, List<Point[]> portals, int stepMs) {
+    private float[] visualHeadCenter(Snake snake, boolean alive, List<Point[]> portals, int stepMs) {
         Point head = snake.getHead();
         float cx = head.x * Layout.CELL + Layout.CELL / 2f;
         float cy = head.y * Layout.CELL + Layout.CELL / 2f;
 
         float progress = snake.stepProgress(stepMs);
-        if (progress >= 1f || snake.length() < 2) {
+        if (!alive || progress >= 1f || snake.length() < 2) {
             return new float[] { cx, cy };
         }
 
@@ -322,6 +343,82 @@ public class Renderer {
         return new float[] { cx - dir.dx * remaining, cy - dir.dy * remaining };
     }
 
+    private void drawDyingSnake(Graphics2D g, Game.DyingSnake dying, List<Point[]> portals) {
+        float alpha = dying.alpha();
+        if (alpha <= 0f) return;
+
+        Assets.Skin skin;
+        Color fallbackColor;
+        if (dying.rivalSlot < 0) {
+            skin = assets.player;
+            fallbackColor = SNAKE_COLOR;
+        } else {
+            skin = assets.rivals[dying.rivalSlot % assets.rivals.length];
+            fallbackColor = RIVAL_COLORS[dying.rivalSlot % RIVAL_COLORS.length];
+        }
+
+        Graphics2D sg = (Graphics2D) g.create();
+        try {
+            sg.clipRect(Layout.GRID_X, Layout.GRID_Y, Layout.GRID_W, Layout.GRID_H);
+            float elapsed = dying.elapsedMs();
+            if (elapsed < Game.DyingSnake.SHAKE_MS) {
+                double ox = Math.sin(elapsed * 0.09) * DEATH_SHAKE_PX;
+                double oy = Math.cos(elapsed * 0.13) * (DEATH_SHAKE_PX * 0.6);
+                sg.translate(ox, oy);
+            }
+            if (alpha < 1f) {
+                sg.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+            }
+            List<Point> cells = new ArrayList<>();
+            for (Point p : dying.snake.getBody()) cells.add(p);
+            drawSnakeStatic(sg, dying.snake, cells, skin, fallbackColor, portals);
+        } finally {
+            sg.dispose();
+        }
+    }
+
+    /** Explosion at the impact edge of the dying snake's head: pops in quickly, then expands and fades out with the snake. */
+    private void drawExplosion(Graphics2D g, Game.DyingSnake dying) {
+        float alpha = dying.alpha();
+        if (alpha <= 0f) return;
+
+        Point head = dying.snake.getHead();
+        if (head == null) return;
+
+        float elapsed = dying.elapsedMs();
+        float scale;
+        if (elapsed < EXPLOSION_POP_MS) {
+            float t = elapsed / EXPLOSION_POP_MS;
+            float easeOut = 1f - (1f - t) * (1f - t);
+            scale = EXPLOSION_MIN_SCALE + (1f - EXPLOSION_MIN_SCALE) * easeOut;
+        } else {
+            float t = Math.min(1f, (elapsed - EXPLOSION_POP_MS) / (Game.DyingSnake.DURATION_MS - EXPLOSION_POP_MS));
+            scale = 1f + (EXPLOSION_MAX_SCALE - 1f) * t;
+        }
+
+        int size = Math.max(1, Math.round(Layout.EXPLOSION_SPRITE * scale));
+        int offsetX = dying.hitDirection != null ? dying.hitDirection.dx * (Layout.CELL / 2) : 0;
+        int offsetY = dying.hitDirection != null ? dying.hitDirection.dy * (Layout.CELL / 2) : 0;
+        int x = cellX(head.x) + (Layout.CELL - size) / 2 + offsetX;
+        int y = cellY(head.y) + (Layout.CELL - size) / 2 + offsetY;
+
+        Graphics2D eg = (Graphics2D) g.create();
+        try {
+            eg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            if (alpha < 1f) {
+                eg.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+            }
+            if (assets.explosion != null) {
+                eg.drawImage(assets.explosion, x, y, size, size, null);
+            } else {
+                eg.setColor(FALLBACK_EXPLOSION);
+                eg.fillOval(x, y, size, size);
+            }
+        } finally {
+            eg.dispose();
+        }
+    }
+
     private void drawSnake(Graphics2D g, Snake snake, Assets.Skin skin, Color fallbackColor,
                            List<Point[]> portals, int stepMs) {
         List<Point> cells = new ArrayList<>();
@@ -330,27 +427,16 @@ public class Renderer {
         int shift = Math.round(snake.stepProgress(stepMs) * Layout.CELL);
         boolean gliding = shift < Layout.CELL && cells.size() >= 2;
 
+        if (!gliding) {
+            drawSnakeStatic(g, snake, cells, skin, fallbackColor, portals);
+            return;
+        }
         if (!skin.isComplete()) {
-            drawSnakeFallback(g, snake, cells, fallbackColor, portals, gliding, shift);
+            drawSnakeFallbackGliding(g, snake, cells, fallbackColor, portals, shift);
             return;
         }
 
         int last = cells.size() - 1;
-        if (!gliding) {
-            for (int i = 0; i <= last; i++) {
-                Point p = cells.get(i);
-                BufferedImage img;
-                if (i == 0) {
-                    img = skin.head.get(snake.getDirection());
-                } else if (i == last) {
-                    img = skin.tail.get(linkDirection(p, cells.get(i - 1), true, portals));
-                } else {
-                    img = bodyImage(skin, p, cells.get(i - 1), cells.get(i + 1), portals);
-                }
-                g.drawImage(img, cellX(p.x), cellY(p.y), null);
-            }
-            return;
-        }
 
         // 1. Stationary middle segments between neck and tail.
         for (int i = 2; i < last; i++) {
@@ -405,6 +491,33 @@ public class Renderer {
 
         // 4. Head gliding from neck to head, drawn last so it sits cleanly over the neck.
         drawGlidingSprite(g, skin.head.get(snake.getDirection()), neck, head, headDir, shift);
+    }
+
+    private void drawSnakeStatic(Graphics2D g, Snake snake, List<Point> cells,
+                                 Assets.Skin skin, Color fallbackColor, List<Point[]> portals) {
+        if (!skin.isComplete()) {
+            g.setColor(fallbackColor);
+            for (Point p : cells) {
+                g.fillRect(cellX(p.x), cellY(p.y), Layout.CELL, Layout.CELL);
+            }
+            Point head = snake.getHead();
+            drawFallbackEyes(g, cellX(head.x), cellY(head.y), snake.getDirection());
+            return;
+        }
+
+        int last = cells.size() - 1;
+        for (int i = 0; i <= last; i++) {
+            Point p = cells.get(i);
+            BufferedImage img;
+            if (i == 0) {
+                img = skin.head.get(snake.getDirection());
+            } else if (i == last) {
+                img = skin.tail.get(linkDirection(p, cells.get(i - 1), true, portals));
+            } else {
+                img = bodyImage(skin, p, cells.get(i - 1), cells.get(i + 1), portals);
+            }
+            g.drawImage(img, cellX(p.x), cellY(p.y), null);
+        }
     }
 
     /**
@@ -497,18 +610,9 @@ public class Renderer {
         return Direction.RIGHT;
     }
 
-    private void drawSnakeFallback(Graphics2D g, Snake snake, List<Point> cells, Color color,
-                                   List<Point[]> portals, boolean gliding, int shift) {
+    private void drawSnakeFallbackGliding(Graphics2D g, Snake snake, List<Point> cells, Color color,
+                                          List<Point[]> portals, int shift) {
         g.setColor(color);
-        if (!gliding) {
-            for (Point p : cells) {
-                g.fillRect(cellX(p.x), cellY(p.y), Layout.CELL, Layout.CELL);
-            }
-            Point head = snake.getHead();
-            drawFallbackEyes(g, cellX(head.x), cellY(head.y), snake.getDirection());
-            return;
-        }
-
         int last = cells.size() - 1;
         for (int i = 1; i < last; i++) {
             Point p = cells.get(i);

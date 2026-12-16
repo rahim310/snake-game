@@ -18,7 +18,11 @@ public class KeyboardInput extends KeyAdapter {
 
         switch (controller.getState()) {
             case MENU:
-                if (key == KeyEvent.VK_N) {
+                if (controller.isSettingsOpen()) {
+                    settingsKey(key);
+                } else if (key == KeyEvent.VK_S) {
+                    controller.openSettings();
+                } else if (key == KeyEvent.VK_N) {
                     controller.toggleNemesis();
                 } else if (key == KeyEvent.VK_P) {
                     controller.togglePortals();
@@ -45,13 +49,55 @@ public class KeyboardInput extends KeyAdapter {
                 break;
 
             case PAUSED:
-                if (key == KeyEvent.VK_ESCAPE) controller.resumeGame();
-                else if (key == KeyEvent.VK_M) controller.goToMenu();
+                if (controller.isSettingsOpen()) {
+                    settingsKey(key);
+                } else if (key == KeyEvent.VK_ESCAPE) {
+                    controller.resumeGame();
+                } else if (key == KeyEvent.VK_S) {
+                    controller.openSettings();
+                } else if (key == KeyEvent.VK_M) {
+                    controller.goToMenu();
+                }
                 break;
 
             case GAME_OVER:
                 if (key == KeyEvent.VK_ENTER) controller.restartGame();
                 else if (key == KeyEvent.VK_M) controller.goToMenu();
+                break;
+            case DYING:
+                if (key == KeyEvent.VK_ESCAPE || key == KeyEvent.VK_M) controller.goToMenu();
+                break;
+        }
+
+    }
+
+    /** Keys of a settings screen: up/down pick a slider, left/right change it, R resets defaults, Esc goes back. */
+    private void settingsKey(int key) {
+        switch (key) {
+            case KeyEvent.VK_UP:
+            case KeyEvent.VK_W:
+                controller.moveSettingsFocus(-1);
+                break;
+            case KeyEvent.VK_DOWN:
+            case KeyEvent.VK_S:
+                controller.moveSettingsFocus(1);
+                break;
+            case KeyEvent.VK_LEFT:
+            case KeyEvent.VK_A:
+                controller.adjustSetting(-1);
+                break;
+            case KeyEvent.VK_RIGHT:
+            case KeyEvent.VK_D:
+                controller.adjustSetting(1);
+                break;
+            case KeyEvent.VK_R:
+                controller.resetSettings();
+                break;
+            case KeyEvent.VK_ESCAPE:
+            case KeyEvent.VK_BACK_SPACE:
+                controller.closeSettings();
+                break;
+            default:
                 break;
         }
     }

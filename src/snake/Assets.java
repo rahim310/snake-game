@@ -45,6 +45,7 @@ public class Assets {
     public final BufferedImage goldenApple;
     public final BufferedImage badApple;
     public final BufferedImage obstacle;
+    public final BufferedImage explosion;
     public final Skin player;
     public final Skin[] rivals;
 
@@ -54,6 +55,7 @@ public class Assets {
         goldenApple = load("golden_food.png", Layout.CELL, Layout.CELL, false);
         badApple = load("bad_food.png", Layout.CELL, Layout.CELL, false);
         obstacle = load("obstacle.png", Layout.OBSTACLE_SPRITE, Layout.OBSTACLE_SPRITE, false);
+        explosion = load("explosion.png", Layout.EXPLOSION_SPRITE, Layout.EXPLOSION_SPRITE, false);
 
         BufferedImage head = load("head.png", Layout.CELL, Layout.CELL, false);
         BufferedImage body = load("body.png", Layout.CELL, Layout.CELL, false);
@@ -80,16 +82,21 @@ public class Assets {
     }
 
     static BufferedImage read(String name) throws IOException {
+        return ImageIO.read(find(name));
+    }
+
+    /** Locates assets/name next to the working directory, its parent, or the compiled classes. */
+    static File find(String name) throws IOException {
         for (String root : SEARCH_ROOTS) {
             File f = new File(new File(root, ASSETS_DIR), name);
-            if (f.isFile()) return ImageIO.read(f);
+            if (f.isFile()) return f;
         }
 
         try {
             File dir = new File(Assets.class.getProtectionDomain().getCodeSource().getLocation().toURI());
             while (dir != null) {
                 File f = new File(new File(dir, ASSETS_DIR), name);
-                if (f.isFile()) return ImageIO.read(f);
+                if (f.isFile()) return f;
                 dir = dir.getParentFile();
             }
         } catch (Exception ignored) {
@@ -98,6 +105,7 @@ public class Assets {
         throw new IOException("Could not find " + ASSETS_DIR + "/" + name
                 + " (cwd: " + new File("").getAbsolutePath() + ")");
     }
+
     private static BufferedImage scale(BufferedImage src, int w, int h, boolean cover) {
         int dw = w;
         int dh = h;

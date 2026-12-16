@@ -8,8 +8,14 @@ public interface GameMode {
     /** Name shown on the menu button and in the HUD. */
     String name();
 
-    /** Milliseconds between two moves at the given score. */
-    int tickDelay(int score);
+    /** One short line shown under the name on the menu button. */
+    default String description() { return ""; }
+
+    /** Milliseconds between two moves at the given score, at normal speed. */
+    int baseDelay(int score);
+
+    /** Milliseconds between two moves at the given score, with the player's speed setting applied. */
+    default int tickDelay(int score) { return Settings.scaleDelay(baseDelay(score)); }
 
     /** How many food items are on the map at once. 0 = no food. */
     default int foodCount() { return 1; }
@@ -26,8 +32,11 @@ public interface GameMode {
      */
     default boolean battle() { return false; }
 
-    /** Ticks between two arena shrinks (the outer ring of cells becomes a wall). 0 = the arena never shrinks. */
-    default int shrinkEveryTicks() { return 0; }
+    /**
+     * Milliseconds between two arena shrinks (the outer ring of cells becomes a wall). 0 = the arena never shrinks.
+     * Real time: the speed setting does not change it.
+     */
+    default int shrinkEveryMs() { return 0; }
 
     /** How many cells around the player's head are visible. 0 = no fog. */
     default int fogRadius() { return 0; }

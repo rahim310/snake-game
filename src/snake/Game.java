@@ -17,18 +17,21 @@ public class Game {
     private static final int MAX_BUFFERED_MOVES = 2;
     private static final int EARLY_OBSTACLES = 10;       // each of the first 10 foods eaten adds one obstacle...
     private static final int FOODS_PER_LATE_OBSTACLE = 2; // ...after that it takes this many foods for one more
-    private static final int MAX_OBSTACLES = 25;
+    private static final int MAX_OBSTACLES = 30;
     private static final int OBSTACLE_SAFE_RADIUS = 3;   // no obstacle spawns this close to the head
+    private static final int OBSTACLE_EDGE_MARGIN = 1;   // no obstacle spawns on the outermost cells of the grid
     private static final int RIVAL_LENGTH = 3;
     private static final int RIVAL_RESPAWN_TICKS = 20;   // how long a rival stays dead (if the mode respawns them)
     private static final int RIVAL_SPAWN_MIN_DIST = 6;   // a rival never spawns this close to the player
     private static final int RIVAL_SPAWN_GAP = 4;        // ...or this close to another rival
-    private static final int SHRINK_WARNING_TICKS = 12;  // the next wall ring flashes this long before it closes in
+    private static final int SHRINK_WARNING_MS = 2000;   // the next wall ring flashes this long before it closes in
     private static final int MIN_ARENA = 2;              // the arena stops shrinking at this many cells per side
+    private static final int PORTAL_START_PAIRS = 1;     // the Portals toggle starts with this many pairs...
+    private static final int PORTAL_MAX_PAIRS = 5;       // ...and every jump adds one, up to this many (Renderer needs this many colours)
     private static final int PORTAL_EDGE_MARGIN = 1;     // portals never sit on the outermost cells
     private static final int PORTAL_MIN_SEPARATION = 8;  // the two portals of a pair are at least this far apart
     private static final int PORTAL_SAFE_RADIUS = 3;     // no portal spawns this close to the head
-    private static final int PORTAL_MOVE_EVERY_FOODS = 5; // the portals jump to new cells after this many apples
+    private static final int PORTAL_MOVE_EVERY_FOODS = 5; // the portals jump to new cells after this many apples, and one more pair appears
 
     private static final int FOOD_MIN_SEPARATION = 10;   // with 2+ foods on the map, a new one spawns at least this many steps from the others (if there is room)
     private static final int GOLDEN_FOOD_PERCENT = 10;   // chance that a food which spawns is golden instead of normal
@@ -40,7 +43,7 @@ public class Game {
     // The menu toggles.
     private static final int NEMESIS_RIVALS = 1;         // Nemesis: one rival that races the player for food...
     private static final int NEMESIS_FOOD = 2;           // ...and two foods on the map
-    private static final int PORTAL_PAIRS = 2;           // Portals: this many pairs
+    private static final int POINTS_PER_NEMESIS_KILL = 50; // the player makes the Nemesis crash or traps it
 
     // ---- AI skill: the numbers to change to make the snakes smarter or dumber ----
 
@@ -49,9 +52,9 @@ public class Game {
     private static final int NEMESIS_MISTAKE_PERCENT = 12;   // chance per tick of a random safe move
 
     // Free For All, per slot: 0 red (smartest), 1 gold, 2 purple (dumbest). Ticks are 150 ms.
-    private static final int[] BATTLE_SLOPPINESS = { 40, 70, 100 };       // noise on every move's score
-    private static final int[] BATTLE_MISTAKE_PERCENT = { 12, 24, 36 };    // chance per tick of a random SAFE move
-    private static final int[] BATTLE_BLUNDER_PERCENT = { 6, 12, 24 };      // chance per tick of a random move that can KILL it
+    private static final int[] BATTLE_SLOPPINESS = { 30, 60, 100 };       // noise on every move's score
+    private static final int[] BATTLE_MISTAKE_PERCENT = { 10, 20, 36 };    // chance per tick of a random SAFE move
+    private static final int[] BATTLE_BLUNDER_PERCENT = { 5, 10, 24 };      // chance per tick of a random move that can KILL it
 
     private final ScoreBoard scoreBoard = new ScoreBoard();
     private final Deque<Direction> inputQueue = new ArrayDeque<>();
@@ -65,15 +68,18 @@ public class Game {
 
     private GameMode mode;
     private int foodCount;     // the mode's food count, raised by the Nemesis toggle
-    private int portalPairs;   // from the Portals toggle
+    private int portalPairs;   // how many pairs there should be right now (0 = the Portals toggle is off)
     private boolean wrap;      // from the Wrap toggle: the grid edges are connected
     private int foodsEaten;    // by the player: decides the number of obstacles
     private int foodsSincePortalMove;
     private boolean portalMoveDue;   // the portals must move as soon as the player's body is out of them
     private Snake snake;
+    private final List<DyingSnake> dyingSnakes = new ArrayList<>();
+    private boolean playerAlive = true;
     private Snake[] rivals = new Snake[0];   // a slot is null while its snake is dead
     private int[] rivalRespawnTicks = new int[0];
-    private int ticksToShrink;
+    private int shrinkEveryMs; // snapshot taken when the game starts: changing the setting never affects a running game
+    private int msToShrink;    // real milliseconds until the next shrink
     private boolean won;
     private int placement;
 
@@ -90,14 +96,16 @@ public class Game {
         boolean wrapOn = mode.acceptsToggles() && options.isWrap();
         int rivalCount = mode.rivalCount() + (nemesis ? NEMESIS_RIVALS : 0);
         foodCount = nemesis ? Math.max(mode.foodCount(), NEMESIS_FOOD) : mode.foodCount();
-        portalPairs = portalsOn ? PORTAL_PAIRS : 0;
+        portalPairs = portalsOn ? PORTAL_START_PAIRS : 0;
         wrap = wrapOn;
-
+        playerAlive = true;
+        dyingSnakes.clear();
         snake = new Snake(Layout.COLS / 2, Layout.ROWS / 2, 3);
         rivals = new Snake[rivalCount];
         rivalRespawnTicks = new int[rivalCount];
         arena.setBounds(0, 0, Layout.COLS, Layout.ROWS);
-        ticksToShrink = mode.shrinkEveryTicks();
+        shrinkEveryMs = mode.shrinkEveryMs();
+        msToShrink = shrinkEveryMs;
         won = false;
         placement = 0;
         foodsEaten = 0;
@@ -115,7 +123,7 @@ public class Game {
                 + (wrapOn ? "+wrap" : ""));
 
         placePortals();
-        refreshObstacles();
+        addObstacles();
         for (int i = 0; i < rivals.length; i++) spawnRival(i);
         fillFood();
     }
@@ -158,25 +166,26 @@ public class Game {
     public int getPlacement() { return placement; }
 
     /** Snakes still alive, the player included. */
-    public int aliveSnakes() { return 1 + aliveRivals(); }
+    public int aliveSnakes() { return (playerAlive ? 1 : 0) + aliveRivals(); }
 
     /** Snakes that started the game, the player included. */
     public int totalSnakes() { return 1 + rivals.length; }
 
     /** Whether the arena is still going to shrink. */
     public boolean canShrink() {
-        return mode.shrinkEveryTicks() > 0 && arena.width > MIN_ARENA && arena.height > MIN_ARENA;
+        return shrinkEveryMs > 0 && arena.width > MIN_ARENA && arena.height > MIN_ARENA;
     }
 
-    public int getTicksToShrink() { return ticksToShrink; }
+    /** Real milliseconds until the next shrink. */
+    public int getMsToShrink() { return msToShrink; }
 
     public int getSecondsToShrink() {
-        return (int) Math.ceil(ticksToShrink * mode.tickDelay(0) / 1000.0);
+        return (int) Math.ceil(msToShrink / 1000.0);
     }
 
     /** True shortly before the outer ring turns into a wall. */
     public boolean isShrinkWarning() {
-        return canShrink() && ticksToShrink <= SHRINK_WARNING_TICKS;
+        return canShrink() && msToShrink <= SHRINK_WARNING_MS;
     }
 
     public void queueDirection(Direction d) {
@@ -194,6 +203,7 @@ public class Game {
         if (!inputQueue.isEmpty()) {
             snake.setDirection(inputQueue.pollFirst());
         }
+        Direction hitDirection = snake.getDirection();
 
         Point next = wrapped(snake.nextHead());
         Point exit = portalExit(next);
@@ -207,22 +217,26 @@ public class Game {
             // otherwise it is drawn rotated on top of a straight body.
             snake.setDirection(previous);
             placement = aliveRivals() + 1;
+            killPlayer(hitDirection);
             return false;
         }
-
         if (eating) {
             growBy(snake, golden);
         }
         snake.moveTo(next);
+        if (hitDirection != previous) {
+            Sounds.play(Sounds.Effect.TURN);
+        }
 
         if (eating) {
+            Sounds.play(golden ? Sounds.Effect.EAT_GOLDEN : Sounds.Effect.EAT);
             foods.remove(next);
             goldenFoods.remove(next);
             scoreBoard.add(golden ? POINTS_PER_GOLDEN_FOOD : POINTS_PER_FOOD);
             foodsEaten++;
             badFoods.clear();   // the old bad food goes away with the apple, then a new one may appear
             fillFood();
-            refreshObstacles();
+            addObstacles();
 
             if (portalPairs > 0 && ++foodsSincePortalMove >= PORTAL_MOVE_EVERY_FOODS) {
                 foodsSincePortalMove = 0;
@@ -232,6 +246,7 @@ public class Game {
         }
 
         if (eatingBad) {
+            Sounds.play(Sounds.Effect.EAT_BAD);
             badFoods.remove(next);
             scoreBoard.add(-Math.min(POINTS_LOST_BAD_FOOD, scoreBoard.getScore()));
         }
@@ -240,6 +255,7 @@ public class Game {
         // needs the portals where they were to draw that part of the body.
         if (portalMoveDue && !bodyCrossesPortal()) {
             portalMoveDue = false;
+            portalPairs = Math.min(PORTAL_MAX_PAIRS, portalPairs + 1);   // one more pair every time they jump
             portals.clear();
             placePortals();
         }
@@ -247,17 +263,24 @@ public class Game {
         // The rivals move after the player, so they see the player's new position and never run into it.
         updateRivals();
 
-        if (canShrink() && --ticksToShrink <= 0) {
-            ticksToShrink = mode.shrinkEveryTicks();
-            arena.grow(-1, -1);
+        if (canShrink()) {
+            // The countdown runs in real milliseconds: every tick takes off as long as it lasted, so the speed
+            // setting (even changed from the pause screen) never changes how fast the arena closes in.
+            msToShrink -= mode.tickDelay(scoreBoard.getScore());
+            if (msToShrink <= 0) {
+                msToShrink += shrinkEveryMs;
+                arena.grow(-1, -1);
 
-            // The player is checked first: if everybody dies on the same shrink, the player did not outlast them.
-            if (isOutsideArena(snake)) {
-                placement = aliveRivals() + 1;
-                return false;
-            }
-            for (int i = 0; i < rivals.length; i++) {
-                if (rivals[i] != null && isOutsideArena(rivals[i])) killRival(i);
+                // The player is checked first: if everybody dies on the same shrink, the player did not outlast them.
+                boolean playerCrushed = isOutsideArena(snake);
+                if (playerCrushed) {
+                    placement = aliveRivals() + 1;
+                    killPlayer(null);
+                }
+                for (int i = 0; i < rivals.length; i++) {
+                    if (rivals[i] != null && isOutsideArena(rivals[i])) killRival(i, null);
+                }
+                if (playerCrushed) return false;
             }
         }
 
@@ -265,7 +288,6 @@ public class Game {
             won = true;
             return false;
         }
-
         return foodCount == 0 || !foods.isEmpty();
     }
 
@@ -276,29 +298,32 @@ public class Game {
     }
 
     /**
-     * Rebuilds the obstacles on random free cells away from the head. One per food for the first
-     * EARLY_OBSTACLES foods, then one per FOODS_PER_LATE_OBSTACLE foods, or the mode's starting
-     * amount if that is more. Runs at the start and after every apple.
+     * Adds obstacles on random free cells away from the head until there are as many as the player has
+     * earned: one per food for the first EARLY_OBSTACLES foods, then one per FOODS_PER_LATE_OBSTACLE foods,
+     * or the mode's starting amount if that is more. An obstacle never moves or disappears once it is placed:
+     * it stays until the game ends. Runs at the start and after every apple.
      */
-    private void refreshObstacles() {
-        obstacles.clear();
-
+    private void addObstacles() {
         int earned = foodsEaten <= EARLY_OBSTACLES
                 ? foodsEaten
                 : EARLY_OBSTACLES + (foodsEaten - EARLY_OBSTACLES) / FOODS_PER_LATE_OBSTACLE;
         int count = Math.max(mode.startObstacles(), Math.min(MAX_OBSTACLES, earned));
-        for (int i = 0; i < count; i++) {
+        while (obstacles.size() < count) {
             if (!spawnObstacle()) break;
         }
     }
 
-    /** Puts one obstacle on a random free cell away from the head. Returns false if there is no room. */
+    /**
+     * Puts one obstacle on a random free cell away from the head. Never on the outermost cells of the grid,
+     * and never right next to a portal (it could box the exit in). Returns false if there is no room.
+     */
     private boolean spawnObstacle() {
         Point head = snake.getHead();
         List<Point> candidates = new ArrayList<>();
         for (Point p : freeCells()) {
-            int dist = chebyshev(p.x, p.y, head.x, head.y);
-            if (dist > OBSTACLE_SAFE_RADIUS) {
+            if (isOnOuterEdge(p, OBSTACLE_EDGE_MARGIN)) continue;
+            if (nextToPortal(p)) continue;
+            if (chebyshev(p.x, p.y, head.x, head.y) > OBSTACLE_SAFE_RADIUS) {
                 candidates.add(p);
             }
         }
@@ -306,6 +331,19 @@ public class Game {
 
         obstacles.add(candidates.get(random.nextInt(candidates.size())));
         return true;
+    }
+
+    /** True if p is within margin cells of the edge of the whole grid. */
+    private static boolean isOnOuterEdge(Point p, int margin) {
+        return p.x < margin || p.x >= Layout.COLS - margin || p.y < margin || p.y >= Layout.ROWS - margin;
+    }
+
+    /** True if p touches a portal cell (up, down, left or right). */
+    private boolean nextToPortal(Point p) {
+        for (Direction d : Direction.values()) {
+            if (portalExit(wrapped(new Point(p.x + d.dx, p.y + d.dy))) != null) return true;
+        }
+        return false;
     }
 
     /** With a small chance, puts a bad food on a completely random free cell. */
@@ -329,32 +367,46 @@ public class Game {
 
             Direction d = chooseRivalMove(i);
             if (d == null) {             // trapped: dies (and maybe comes back later)
-                if (mode.battle()) {
-                    Snake killer = blockerOf(rivals[i]);
-                    if (killer != null) killer.grow();   // a kill makes the killer one longer
-                }
-                killRival(i);
+                awardKill(blockerOf(rivals[i]));
+                killRival(i, rivals[i].getDirection());
                 continue;
             }
 
             Snake rival = rivals[i];
+            Direction previous = rival.getDirection();
             rival.setDirection(d);
             Point next = wrapped(rival.nextHead());
 
             // A blunder: the AI picked a direction that runs into something. It dies there.
             if (rivalCrashes(rival, next)) {
-                if (mode.battle()) {
-                    Snake killer = snakeAt(next, rival);
-                    if (killer != null) killer.grow();   // running into a body counts as a kill for its owner
-                }
-                killRival(i);
+                rival.setDirection(previous);
+                awardKill(snakeAt(next, rival));   // running into a body counts as a kill for its owner
+                killRival(i, d);
                 continue;
             }
 
             boolean eating = foods.remove(next);
-            if (eating) growBy(rival, goldenFoods.remove(next));
+            if (eating) {
+                boolean golden = goldenFoods.remove(next);
+                growBy(rival, golden);
+                Sounds.play(golden ? Sounds.Effect.EAT_GOLDEN : Sounds.Effect.EAT);
+            }
             rival.moveTo(next);
             if (eating) fillFood();
+        }
+    }
+
+    /**
+     * A kill: in last-snake-standing the killer grows, otherwise the player earns bonus points
+     * for taking out the Nemesis. Does nothing if nobody gets the credit (the rival died on an obstacle or its own body).
+     */
+    private void awardKill(Snake killer) {
+        if (killer == null) return;
+
+        if (mode.battle()) {
+            killer.grow();
+        } else if (killer == snake) {
+            scoreBoard.add(POINTS_PER_NEMESIS_KILL);
         }
     }
 
@@ -419,7 +471,11 @@ public class Game {
         return blocked;
     }
 
-    private void killRival(int slot) {
+    private void killRival(int slot, Direction hitDirection) {
+        if (rivals[slot] != null) {
+            dyingSnakes.add(new DyingSnake(rivals[slot], slot, hitDirection));
+            Sounds.play(Sounds.Effect.EXPLOSION);
+        }
         rivals[slot] = null;
         rivalRespawnTicks[slot] = RIVAL_RESPAWN_TICKS;
     }
@@ -528,11 +584,24 @@ public class Game {
             Point p = new Point(c, r);
 
             if (!isFree(p)) continue;
+            if (!hasOpenSurroundings(p)) continue;
             if (chebyshev(c, r, head.x, head.y) <= PORTAL_SAFE_RADIUS) continue;
             if (partner != null && Math.abs(c - partner.x) + Math.abs(r - partner.y) < PORTAL_MIN_SEPARATION) continue;
             return p;
         }
         return null;
+    }
+
+    /**
+     * True if all four neighbours of p are floor with no obstacle and no other portal. Whichever way the player
+     * comes out of a portal, the cell in front of it is then safe, and the exit can be taken blind in fog of war.
+     */
+    private boolean hasOpenSurroundings(Point p) {
+        for (Direction d : Direction.values()) {
+            Point n = wrapped(new Point(p.x + d.dx, p.y + d.dy));
+            if (!arena.contains(n) || obstacles.contains(n) || portalExit(n) != null) return false;
+        }
+        return true;
     }
 
     /** The other end of the portal on p, or null if p is not a portal. */
@@ -613,5 +682,57 @@ public class Game {
             }
         }
         return free;
+    }
+
+    /** A snake playing its death animation (shake, then fade out) after being removed from play. */
+    public static final class DyingSnake {
+        public static final int SHAKE_MS = 500;
+        public static final int VANISH_MS = 500;
+        public static final int DURATION_MS = SHAKE_MS + VANISH_MS;
+
+        public final Snake snake;
+        public final int rivalSlot;            // -1 for the player, >= 0 for an AI/menu snake skin slot
+        public final Direction hitDirection;   // direction of the fatal impact, or null if crushed by the arena
+        private final long diedAt = System.nanoTime();
+
+        DyingSnake(Snake snake, int rivalSlot, Direction hitDirection) {
+            this.snake = snake;
+            this.rivalSlot = rivalSlot;
+            this.hitDirection = hitDirection;
+        }
+
+        public float elapsedMs() {
+            return (System.nanoTime() - diedAt) / 1_000_000f;
+        }
+
+        public boolean isFinished() {
+            return elapsedMs() >= DURATION_MS;
+        }
+
+        public float alpha() {
+            float elapsed = elapsedMs();
+            if (elapsed <= SHAKE_MS) return 1f;
+            return Math.max(0f, 1f - (elapsed - SHAKE_MS) / VANISH_MS);
+        }
+    }
+
+    public boolean isPlayerAlive() { return playerAlive; }
+
+    /** Snakes currently playing their shake-and-vanish death animation. */
+    public List<DyingSnake> getDyingSnakes() {
+        dyingSnakes.removeIf(DyingSnake::isFinished);
+        return Collections.unmodifiableList(dyingSnakes);
+    }
+
+    /** Plays the death animation for a snake outside the main game (e.g. the menu snake). Silent on purpose. */
+    public void addDyingSnake(Snake s, int rivalSlot) {
+        if (s != null) dyingSnakes.add(new DyingSnake(s, rivalSlot, s.getDirection()));
+    }
+
+    private void killPlayer(Direction hitDirection) {
+        if (!playerAlive) return;
+        playerAlive = false;
+        dyingSnakes.add(new DyingSnake(snake, -1, hitDirection));
+        Sounds.play(Sounds.Effect.EXPLOSION);
     }
 }

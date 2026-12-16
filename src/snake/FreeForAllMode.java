@@ -1,11 +1,10 @@
 package snake;
 
-/** Last snake standing: 3 AI snakes, no food, and a wall that closes in every few seconds. */
+/** Last snake standing: 3 AI snakes, no food, and a wall that closes in at the pace chosen in the settings. */
 public class FreeForAllMode implements GameMode {
 
     private static final int TICK_MS = 160;
     private static final int RIVALS = 3;
-    private static final int SHRINK_EVERY_TICKS = 40;   // 6 seconds at 150 ms per tick
     private static final int OBSTACLES = 10;            // there is no food, so the count never grows
 
     @Override
@@ -15,7 +14,10 @@ public class FreeForAllMode implements GameMode {
     public String name() { return "Free For All"; }
 
     @Override
-    public int tickDelay(int score) { return TICK_MS; }
+    public String description() { return "Beat 3 AI snakes in a shrinking arena"; }
+
+    @Override
+    public int baseDelay(int score) { return TICK_MS; }
 
     @Override
     public int foodCount() { return 0; }
@@ -29,8 +31,9 @@ public class FreeForAllMode implements GameMode {
     @Override
     public boolean battle() { return true; }
 
+    /** Set in the settings, in real milliseconds: the speed setting does not change it. */
     @Override
-    public int shrinkEveryTicks() { return SHRINK_EVERY_TICKS; }
+    public int shrinkEveryMs() { return Settings.getShrinkMs(); }
 
     @Override
     public int startObstacles() { return OBSTACLES; }

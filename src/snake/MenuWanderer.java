@@ -13,7 +13,7 @@ public final class MenuWanderer {
     private MenuWanderer() {}
 
     private static final Random RANDOM = new Random();
-    private static final int JOG_PERCENT = 15;   // chance per step of one step up or down instead of going right
+    private static final int JOG_PERCENT = 25;   // chance per step of one step up or down instead of going right
 
     /**
      * Moves the snake one step. Never into its own body, or onto the snake and apple that sit on the menu board.

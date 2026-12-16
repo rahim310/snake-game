@@ -15,6 +15,7 @@ public class GamePanel extends JPanel {
     private final Renderer renderer = new Renderer(new Assets());
 
     public GamePanel() {
+        Sounds.load();
         setPreferredSize(new Dimension(Layout.PANEL_W, Layout.PANEL_H));
         setFocusable(true);
 
