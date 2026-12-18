@@ -12,7 +12,7 @@ import snake.ui.Slider;
 final class SettingsScreen {
     private static final int VOLUME_STEP = 5;
     private static final int SPEED_STEP = 10;
-    private static final int SHRINK_STEP = 400;
+    private static final int SHRINK_STEP = 100;
 
     private final Popup popup;
     private final List<Slider> sliders = new ArrayList<>();
