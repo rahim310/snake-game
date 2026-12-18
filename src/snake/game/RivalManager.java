@@ -56,7 +56,9 @@ final class RivalManager {
         respawnTicks = new int[board.rivals.length];
     }
 
-    void update(boolean arenaShrinks) {
+    /** Returns true if a rival crashed head-on into the player this tick. Game then kills the player. */
+    boolean update(boolean arenaShrinks) {
+        boolean[] stepped = new boolean[board.rivals.length];   // who already moved this tick
         for (int i = 0; i < board.rivals.length; i++) {
             Snake rival = board.rivals[i];
             if (rival == null) {
@@ -81,13 +83,36 @@ final class RivalManager {
 
             if (crashes(rival, next)) {
                 rival.setDirection(previous);
-                awardKill(board.snakeAt(next, rival));
-                kill(i, d);
+                Snake hit = board.snakeAt(next, rival);
+                if (hit != null && hit.getHead().equals(next) && hasStepped(hit, stepped)) {
+                    // Two heads on one cell: both die and nobody scores.
+                    kill(i, d);
+                    if (hit == board.player) return true;
+                    kill(slotOf(hit), hit.getDirection());
+                } else {
+                    awardKill(hit);
+                    kill(i, d);
+                }
                 continue;
             }
             move(rival, next);
+            stepped[i] = true;
             if (exit != null) Sounds.play(Sounds.Effect.PORTAL);
         }
+        return false;
+    }
+
+    private boolean hasStepped(Snake s, boolean[] stepped) {
+        if (s == board.player) return true;   // the player always moves first
+        int slot = slotOf(s);
+        return slot >= 0 && stepped[slot];
+    }
+
+    private int slotOf(Snake s) {
+        for (int k = 0; k < board.rivals.length; k++) {
+            if (board.rivals[k] == s) return k;
+        }
+        return -1;
     }
 
     void kill(int slot, Direction hitDirection) {

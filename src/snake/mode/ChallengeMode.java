@@ -2,7 +2,7 @@ package snake.mode;
 
 public class ChallengeMode implements GameMode {
 
-    private static final int TICK_MS = 170;
+    private static final int TICK_MS = 180;
 
     @Override
     public String id() { return "challenge"; }

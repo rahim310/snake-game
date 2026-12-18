@@ -261,7 +261,7 @@ final class PopupPainter {
 
     private void drawTab(Graphics2D g, MenuButton b, boolean hot) {
         Rectangle r = b.bounds;
-        (b.on ? BUTTON : hot ? GREEN_HOT : GREEN).draw(g, r);
+        (b.on ? (hot ? BUTTON_HOT : BUTTON) : (hot ? GREEN_HOT : GREEN)).draw(g, r);
 
         g.setFont(toggleFont);
         drawCentered(g, b.label, r.x + r.width / 2, middleBaseline(g, r),

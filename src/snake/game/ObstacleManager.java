@@ -2,6 +2,7 @@ package snake.game;
 
 import java.awt.Point;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import snake.core.Direction;
@@ -34,6 +35,7 @@ final class ObstacleManager {
         }
     }
 
+    /** A rock never cuts any cell off from the player. */
     private boolean spawn() {
         Point head = board.player.getHead();
         List<Point> candidates = new ArrayList<>();
@@ -41,10 +43,17 @@ final class ObstacleManager {
             if (isOnEdge(p) || nextToPortal(p)) continue;   // next to a portal it could box the exit in
             if (Grid.chebyshev(p, head, board.wrap) > SAFE_RADIUS) candidates.add(p);
         }
-        if (candidates.isEmpty()) return false;
+        Collections.shuffle(candidates, random);
 
-        board.obstacles.add(candidates.get(random.nextInt(candidates.size())));
-        return true;
+        int reachableNow = Board.count(board.reachable(head, null));
+        for (Point p : candidates) {
+            // The rock takes its own cell, but no other cell may get cut off.
+            if (Board.count(board.reachable(head, p)) >= reachableNow - 1) {
+                board.obstacles.add(p);
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isOnEdge(Point p) {

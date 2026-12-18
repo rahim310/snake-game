@@ -71,20 +71,10 @@ final class SettingsScreen {
         if (!sliders.isEmpty()) popup.setFocused(sliders.get(0));
     }
 
-    void moveFocus(int direction) {
-        if (sliders.isEmpty()) return;
-
-        if (popup.getFocused() == null) {
-            popup.setFocused(sliders.get(direction > 0 ? 0 : sliders.size() - 1));
-            return;
-        }
-        int i = Math.max(0, sliders.indexOf(popup.getFocused()));
-        popup.setFocused(sliders.get(Math.floorMod(i + direction, sliders.size())));
-    }
-
+    /** Left/Right on the focused slider. Does nothing if another button has the focus. */
     void adjust(int direction) {
-        Slider slider = popup.getFocused();
-        if (slider == null) return;
+        if (!(popup.getFocused() instanceof Slider)) return;
+        Slider slider = (Slider) popup.getFocused();
 
         slider.setValue(slider.value + direction * slider.step);
         slider.action.run();

@@ -7,6 +7,7 @@ import snake.mode.ChallengeDifficulty;
 import snake.mode.GameMode;
 import snake.mode.GameModes;
 import snake.mode.Modifiers;
+import snake.storage.ScoreBoard;
 import snake.ui.MenuButton;
 import snake.ui.Popup;
 
@@ -31,11 +32,17 @@ final class MenuScreens {
     }
 
     void showMainMenu(int tab) {
+        showMainMenu(tab, false);
+    }
+
+    void showMainMenu(int tab, boolean focusTab) {
         List<MenuButton> items = new ArrayList<>();
-        items.add(MenuButton.tab("PLAY", tab == GameController.TAB_PLAY,
-                () -> controller.selectMenuTab(GameController.TAB_PLAY)));
-        items.add(MenuButton.tab("SETTINGS", tab == GameController.TAB_SETTINGS,
-                () -> controller.selectMenuTab(GameController.TAB_SETTINGS)));
+        MenuButton playTab = MenuButton.tab("PLAY", tab == GameController.TAB_PLAY,
+                () -> controller.selectMenuTab(GameController.TAB_PLAY));
+        MenuButton settingsTab = MenuButton.tab("SETTINGS", tab == GameController.TAB_SETTINGS,
+                () -> controller.selectMenuTab(GameController.TAB_SETTINGS));
+        items.add(playTab);
+        items.add(settingsTab);
 
         settings.clear();
         clearToggles();
@@ -47,7 +54,11 @@ final class MenuScreens {
         }
 
         popup.show("SNAKE", Popup.NO_INFO, MENU_MIN_HEIGHT, items.toArray(new MenuButton[0]));
-        settings.focusFirst();
+        if (focusTab) {
+            popup.setFocused(tab == GameController.TAB_PLAY ? playTab : settingsTab);
+        } else {
+            settings.focusFirst();
+        }
         controller.viewChanged();
     }
 
@@ -146,11 +157,14 @@ final class MenuScreens {
         } else if (mode.battle()) {
             info = new String[] { "Position: " + ordinal(game.getPlacement()) + " of " + game.totalSnakes() };
         } else {
-            info = new String[] { "Score: " + game.getScoreBoard().getScore() };
+            ScoreBoard scores = game.getScoreBoard();
+            info = new String[] {
+                    "Score: " + scores.getScore(),
+                    (scores.isNewBest() ? "New best: " : "Best: ") + scores.getBest() };
         }
         popup.show(title, info,
                 new MenuButton("Play again", controller::restartGame).withHint("Enter"),
-                mainMenuButton());
+                new MenuButton("Main menu", controller::goToMenu).withHint("Esc"));
         controller.viewChanged();
     }
 

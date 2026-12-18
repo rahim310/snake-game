@@ -4,7 +4,7 @@ import snake.storage.Settings;
 
 public class FreeForAllMode implements GameMode {
 
-    private static final int TICK_MS = 160;
+    private static final int TICK_MS = 180;
     private static final int RIVALS = 3;
     private static final int OBSTACLES = 20;
 

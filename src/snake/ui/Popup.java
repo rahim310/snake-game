@@ -24,7 +24,7 @@ public class Popup {
     private String[] info = NO_INFO;
     private MenuButton hovered;
     private Slider dragging;
-    private Slider focused;   // controlled by the keyboard
+    private MenuButton focused;   // set by the keyboard, or by the last hover
 
     public void show(String title, String[] info, MenuButton... newButtons) {
         show(title, info, 0, newButtons);
@@ -65,23 +65,42 @@ public class Popup {
         return null;
     }
 
-    /** Returns true if the hovered button changed. */
+    /** Returns true if the hovered button changed. Focus follows the mouse. */
     public boolean setHovered(MenuButton b) {
         if (b == hovered) return false;
         hovered = b;
-        if (b instanceof Slider) {
-            focused = (Slider) b;
-        } else if (b != null) {
-            focused = null;
-        }
+        if (b != null) focused = b;
+        else if (!(focused instanceof Slider)) focused = null;
         return true;
     }
 
-    public Slider getFocused() { return focused; }
+    public MenuButton getFocused() { return focused; }
 
-    public void setFocused(Slider s) {
-        focused = s;
-        if (s != null) hovered = null;
+    public void setFocused(MenuButton b) {
+        focused = b;
+        if (b != null) hovered = null;
+    }
+
+    /** Next (+1) or previous (-1) button. The active tab represents the tab row. */
+    public void moveFocus(int direction) {
+        List<MenuButton> items = new ArrayList<>();
+        MenuButton activeTab = null;
+        for (MenuButton b : buttons) {
+            if (b.kind != MenuButton.Kind.TAB) {
+                items.add(b);
+            } else if (b.on) {
+                activeTab = b;
+                items.add(b);
+            }
+        }
+        if (items.isEmpty()) return;
+
+        MenuButton current = focused != null && focused.kind == MenuButton.Kind.TAB && activeTab != null
+                ? activeTab : focused;
+        int i = items.indexOf(current);
+        int next = i < 0 ? (direction > 0 ? 0 : items.size() - 1)
+                         : Math.floorMod(i + direction, items.size());
+        setFocused(items.get(next));
     }
 
     public void beginDrag(Slider slider, int x) {

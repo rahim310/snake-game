@@ -4,6 +4,7 @@ import java.awt.Point;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import snake.core.Direction;
 import snake.core.Grid;
 import snake.core.Snake;
 import snake.resources.Sounds;
@@ -13,6 +14,7 @@ final class FoodManager {
     private static final int GOLDEN_PERCENT = 10;
     private static final int BAD_PERCENT = 15;
     private static final int GOLDEN_GROWTH = 2;
+    private static final int MIN_OPEN_NEIGHBOURS = 2;   // fewer is a dead end: eating there is fatal
 
     private final Board board;
     private final Random random;
@@ -42,7 +44,7 @@ final class FoodManager {
 
     void fill() {
         while (board.foods.size() < target) {
-            List<Point> free = board.freeCells();
+            List<Point> free = usable(board.freeCells());
             if (free.isEmpty()) return;
 
             Point cell = pickCell(free);
@@ -56,6 +58,25 @@ final class FoodManager {
 
         List<Point> free = board.freeCells();
         if (!free.isEmpty()) board.badFoods.add(randomOf(free));
+    }
+
+    /** Cells the player can reach and leave again. */
+    private List<Point> usable(List<Point> cells) {
+        boolean[] reachable = board.reachable(board.player.getHead(), null);
+        List<Point> out = new ArrayList<>();
+        for (Point p : cells) {
+            if (reachable[Grid.index(p)] && openNeighbours(p) >= MIN_OPEN_NEIGHBOURS) out.add(p);
+        }
+        return out;
+    }
+
+    private int openNeighbours(Point p) {
+        int open = 0;
+        for (Direction d : Direction.values()) {
+            Point n = Grid.step(p, d, board.wrap);
+            if (Grid.inBounds(n) && board.arena.contains(n) && !board.obstacles.contains(n)) open++;
+        }
+        return open;
     }
 
     /** A random cell far from the other foods, or else the farthest one. */

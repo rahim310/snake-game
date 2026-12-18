@@ -30,7 +30,7 @@ final class ChallengeManager {
     private static final int LEAD_IN = 2;        // rooms before the maze: the first 5 cells are a straight line
     private static final int PLAYER_LENGTH = 3;  // must fit in the straight start
     private static final int ATTEMPTS = 20;      // the maze with the longest route wins
-    private static final int MAX_ATTEMPTS = 60;  // retries when enforcing minSteps
+    private static final int MAX_ATTEMPTS = 60;  // retries when enforcing targetMin
     private static final int MIN_NEIGHBOURS_TO_WIDEN = 2;
 
     /** A random maze on the grid of rooms. */
@@ -60,6 +60,7 @@ final class ChallengeManager {
     }
 
     void build(ChallengeDifficulty difficulty) {
+        int flagOffset = canOffsetFlag() && random.nextBoolean() ? 1 : 0;
         int minSteps = difficulty.minSteps();
         if (minSteps <= 0) {
             Maze best = null;
@@ -67,25 +68,27 @@ final class ChallengeManager {
                 Maze maze = carve();
                 if (best == null || maze.solution.size() > best.solution.size()) best = maze;
             }
-            place(best, layFloor(best, difficulty));
+            place(best, layFloor(best, difficulty, 0, flagOffset), flagOffset);
             return;
         }
 
+        // Roll once per board so retries do not bias toward smaller targets.
+        int targetMin = pickTargetMin(minSteps, difficulty.maxTargetSteps(), flagOffset);
         Maze bestMaze = null;
         boolean[][] bestFloor = null;
         int bestSteps = -1;
 
         for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
             Maze maze = carve();
-            int rawSteps = 2 * (maze.solution.size() - 2);
-            if (rawSteps < minSteps && bestMaze != null) continue;
+            int rawSteps = 2 * (maze.solution.size() - 2) + flagOffset;
+            if (rawSteps < targetMin && bestMaze != null) continue;
 
-            boolean[][] floor = layFloor(maze, difficulty);
-            int steps = stepsToFlag(floor, startHead(maze), Direction.RIGHT, flagCell(maze));
+            boolean[][] floor = layFloor(maze, difficulty, targetMin, flagOffset);
+            int steps = stepsToFlag(floor, startHead(maze), Direction.RIGHT, flagCell(maze, flagOffset));
             boolean startHasEscape = floorExits(floor, 0, 2 * maze.startRow) >= 2;
 
-            if (steps >= minSteps && startHasEscape) {
-                place(maze, floor);
+            if (steps >= targetMin && startHasEscape) {
+                place(maze, floor, flagOffset);
                 return;
             }
             if (steps > bestSteps) {
@@ -94,7 +97,22 @@ final class ChallengeManager {
                 bestSteps = steps;
             }
         }
-        place(bestMaze, bestFloor);
+        place(bestMaze, bestFloor, flagOffset);
+    }
+
+    /** True when there is an extra border column past the last room column (even grid width). */
+    private static boolean canOffsetFlag() {
+        return 2 * (ROOMS_X - 1) + 1 < Layout.COLS;
+    }
+
+    /** Picks a uniform target floor in [minSteps, maxTargetSteps] matching the board's path parity. */
+    private int pickTargetMin(int minSteps, int maxTargetSteps, int flagOffset) {
+        int parity = flagOffset & 1;   // startHead (2, 2 * startRow) is always even
+        int first = (minSteps & 1) == parity ? minSteps : minSteps + 1;
+        int max = Math.max(minSteps, maxTargetSteps);
+        int last = (max & 1) == parity ? max : max - 1;
+        if (last < first) return first;
+        return first + 2 * random.nextInt((last - first) / 2 + 1);
     }
 
     /** Randomized depth-first search: long, winding passages. It reaches every room. */
@@ -146,9 +164,11 @@ final class ChallengeManager {
     }
 
     /** Which cells are floor, before any mirroring. */
-    private boolean[][] layFloor(Maze maze, ChallengeDifficulty difficulty) {
+    private boolean[][] layFloor(Maze maze, ChallengeDifficulty difficulty, int targetMin, int flagOffset) {
         boolean[][] floor = new boolean[Layout.COLS][Layout.ROWS];
         for (Point cell : toCells(maze.solution)) floor[cell.x][cell.y] = true;
+        Point flag = flagCell(maze, flagOffset);
+        floor[flag.x][flag.y] = true;
         if (difficulty.solutionOnly()) return floor;
 
         // The whole maze: every room, joined to the room it was reached from.
@@ -161,22 +181,20 @@ final class ChallengeManager {
 
         Point start = startHead(maze);
         Point flagRoom = maze.solution.get(maze.solution.size() - 1);
-        Point flag = flagCell(maze);
-        int minSteps = difficulty.minSteps();
 
-        eliminateDeadEnds(floor, maze, flagRoom, minSteps, start, flag);
+        eliminateDeadEnds(floor, maze, flagRoom, targetMin, start, flag);
         if (difficulty.loopShare() > 0) {
-            openLoops(floor, maze, difficulty.loopShare(), minSteps, start, flag);
+            openLoops(floor, maze, difficulty.loopShare(), targetMin, start, flag);
         }
         if (difficulty.pillarShare() > 0) {
-            widenCorners(floor, difficulty.pillarShare(), minSteps, start, flag);
+            widenCorners(floor, difficulty.pillarShare(), targetMin, start, flag);
         }
         return floor;
     }
 
     /**
-     * Turns dead-end rooms into loops that preserve minSteps, picking the neighbor that keeps the
-     * shortest path longest. If every neighbor would create a shortcut below minSteps, the dead-end
+     * Turns dead-end rooms into loops that preserve targetMin, picking the neighbor that keeps the
+     * shortest path longest. If every neighbor would create a shortcut below targetMin, the dead-end
      * room is pruned back into rock instead.
      */
     private void eliminateDeadEnds(boolean[][] floor, Maze maze, Point flagRoom,
@@ -272,7 +290,7 @@ final class ChallengeManager {
         return exits;
     }
 
-    /** Knocks out walls between neighbouring rooms without dropping shortestPath below minSteps. */
+    /** Tries opening a share of remaining walls without retrying past rejected shortcuts. */
     private void openLoops(boolean[][] floor, Maze maze, double share, int minSteps,
                            Point startHead, Point flagCell) {
         List<Point[]> walls = new ArrayList<>();
@@ -291,17 +309,14 @@ final class ChallengeManager {
         }
         Collections.shuffle(walls, random);
 
-        int target = (int) Math.round(walls.size() * share);
-        int opened = 0;
-        for (Point[] wall : walls) {
-            if (opened >= target) break;
+        int attempts = Math.min(walls.size(), (int) Math.round(walls.size() * share));
+        for (int i = 0; i < attempts; i++) {
+            Point[] wall = walls.get(i);
             int gx = wall[0].x + wall[1].x;
             int gy = wall[0].y + wall[1].y;
             floor[gx][gy] = true;
             if (minSteps > 0 && stepsToFlag(floor, startHead, Direction.RIGHT, flagCell) < minSteps) {
                 floor[gx][gy] = false;
-            } else {
-                opened++;
             }
         }
     }
@@ -356,12 +371,12 @@ final class ChallengeManager {
         return new Point(PLAYER_LENGTH - 1, 2 * maze.startRow);
     }
 
-    private static Point flagCell(Maze maze) {
+    private static Point flagCell(Maze maze, int flagOffset) {
         Point flagRoom = maze.solution.get(maze.solution.size() - 1);
-        return new Point(2 * flagRoom.x, 2 * flagRoom.y);
+        return new Point(2 * flagRoom.x + flagOffset, 2 * flagRoom.y);
     }
 
-    private void place(Maze maze, boolean[][] floor) {
+    private void place(Maze maze, boolean[][] floor, int flagOffset) {
         boolean flipX = random.nextBoolean();
         boolean flipY = random.nextBoolean();
 
@@ -379,7 +394,7 @@ final class ChallengeManager {
         Direction facing = flipX ? Direction.LEFT : Direction.RIGHT;
         board.player = new Snake(body, facing);
 
-        Point goal = flagCell(maze);
+        Point goal = flagCell(maze, flagOffset);
         board.flag = mirror(goal.x, goal.y, flipX, flipY);
         shortestPath = stepsToFlag(floor, startHead(maze), Direction.RIGHT, goal);   // mirroring keeps distances
     }
@@ -388,26 +403,41 @@ final class ChallengeManager {
         return new Point(flipX ? Layout.COLS - 1 - x : x, flipY ? Layout.ROWS - 1 - y : y);
     }
 
-    /** Breadth-first search over the floor. The snake cannot turn back on its first step. */
+    /** Breadth-first search over (cell, heading) states so the snake can loop back through its start. */
     private static int stepsToFlag(boolean[][] floor, Point from, Direction facing, Point flag) {
-        int[][] dist = new int[Layout.COLS][Layout.ROWS];
-        for (int[] column : dist) Arrays.fill(column, -1);
+        Direction[] dirs = Direction.values();
+        int dirCount = dirs.length;
+        int states = Layout.COLS * Layout.ROWS * dirCount;
+        int[] dist = new int[states];
+        Arrays.fill(dist, -1);
 
-        Deque<Point> queue = new ArrayDeque<>();
-        dist[from.x][from.y] = 0;
-        queue.add(from);
-        while (!queue.isEmpty()) {
-            Point p = queue.poll();
-            if (p.equals(flag)) return dist[p.x][p.y];
+        int[] queue = new int[states];
+        int head = 0;
+        int tail = 0;
 
-            for (Direction d : Direction.values()) {
-                if (p.equals(from) && d.isOpposite(facing)) continue;
-                int nx = p.x + d.dx;
-                int ny = p.y + d.dy;
+        int start = (from.y * Layout.COLS + from.x) * dirCount + facing.ordinal();
+        dist[start] = 0;
+        queue[tail++] = start;
+
+        while (head < tail) {
+            int state = queue[head++];
+            int dHere = dist[state];
+            int cell = state / dirCount;
+            int x = cell % Layout.COLS;
+            int y = cell / Layout.COLS;
+            if (x == flag.x && y == flag.y) return dHere;
+
+            Direction heading = dirs[state % dirCount];
+            for (Direction d : dirs) {
+                if (d.isOpposite(heading)) continue;
+                int nx = x + d.dx;
+                int ny = y + d.dy;
                 if (nx < 0 || nx >= Layout.COLS || ny < 0 || ny >= Layout.ROWS) continue;
-                if (!floor[nx][ny] || dist[nx][ny] >= 0) continue;
-                dist[nx][ny] = dist[p.x][p.y] + 1;
-                queue.add(new Point(nx, ny));
+                if (!floor[nx][ny]) continue;
+                int next = (ny * Layout.COLS + nx) * dirCount + d.ordinal();
+                if (dist[next] >= 0) continue;
+                dist[next] = dHere + 1;
+                queue[tail++] = next;
             }
         }
         return -1;

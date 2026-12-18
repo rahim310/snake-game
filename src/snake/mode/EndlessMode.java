@@ -2,7 +2,7 @@ package snake.mode;
 
 public class EndlessMode implements GameMode {
 
-    private static final int START_DELAY_MS = 180;
+    private static final int START_DELAY_MS = 200;
     private static final int MIN_DELAY_MS = 100;
     private static final double MS_PER_POINT = 0.25;
 

@@ -2,6 +2,7 @@ package snake.resources;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -39,37 +40,46 @@ public final class Sounds {
         Voices(Clip[] clips) { this.clips = clips; }
     }
 
-    private static final Map<Effect, Voices> LOADED = new EnumMap<>(Effect.class);
-    private static boolean loaded;
+    /** Swapped in once everything is decoded. Until then play() is silent. */
+    private static volatile Map<Effect, Voices> loaded = Collections.emptyMap();
+    private static boolean started;
 
-    /** Decodes everything up front so the first sound does not stutter. */
-    public static synchronized void load() {
-        if (loaded) return;
-        loaded = true;
+    /** Decodes the sounds on a background thread so the window does not wait for them. */
+    public static void loadAsync() {
+        Thread t = new Thread(Sounds::load, "sound-loader");
+        t.setDaemon(true);
+        t.start();
+    }
 
+    private static synchronized void load() {
+        if (started) return;
+        started = true;
+
+        Map<Effect, Voices> map = new EnumMap<>(Effect.class);
         for (Effect e : Effect.values()) {
             try {
                 Clip[] clips = new Clip[VOICES];
                 for (int i = 0; i < VOICES; i++) clips[i] = openClip(e.file);
-                LOADED.put(e, new Voices(clips));
+                map.put(e, new Voices(clips));
             } catch (Exception ex) {
                 System.err.println("Could not load " + e.file + " (" + ex.getMessage() + "), playing no sound for it.");
             }
         }
-        warmUp();
+        warmUp(map);
+        loaded = map;
     }
 
     /** Plays every clip silently to wake up the audio backend. */
-    private static void warmUp() {
-        List<Clip> started = new ArrayList<>();
-        for (Voices v : LOADED.values()) {
+    private static void warmUp(Map<Effect, Voices> map) {
+        List<Clip> playing = new ArrayList<>();
+        for (Voices v : map.values()) {
             for (Clip clip : v.clips) {
                 FloatControl gain = gainOf(clip);
                 if (gain == null) continue;
                 gain.setValue(gain.getMinimum());
                 clip.setFramePosition(0);
                 clip.start();
-                started.add(clip);
+                playing.add(clip);
             }
         }
         try {
@@ -77,7 +87,7 @@ public final class Sounds {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        for (Clip clip : started) {
+        for (Clip clip : playing) {
             clip.stop();
             clip.setFramePosition(0);
         }
@@ -87,9 +97,8 @@ public final class Sounds {
         int volume = Settings.getVolume();
         if (volume <= 0) return;
 
-        load();
-        Voices voices = LOADED.get(effect);
-        if (voices == null) return;
+        Voices voices = loaded.get(effect);
+        if (voices == null) return;   // still loading, or the file is missing
 
         Clip clip = voices.clips[voices.next];
         voices.next = (voices.next + 1) % voices.clips.length;

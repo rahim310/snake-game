@@ -36,12 +36,14 @@ public class KeyboardInput extends KeyAdapter {
                 else pauseKey(key);
                 break;
             case GAME_OVER:
+                if (navigate(key)) break;
                 if (key == KeyEvent.VK_ENTER) controller.restartGame();
-                else if (key == KeyEvent.VK_M) controller.goToMenu();
+                else if (key == KeyEvent.VK_ESCAPE || key == KeyEvent.VK_M) controller.goToMenu();
                 break;
             case COUNTDOWN:
                 if (key == KeyEvent.VK_ESCAPE) controller.pauseGame();
                 else if (key == KeyEvent.VK_M) controller.goToMenu();
+                else controller.getGame().queueDirection(directionFor(key));   // pre-buffer the first turns
                 break;
             case DYING:
                 if (key == KeyEvent.VK_ESCAPE || key == KeyEvent.VK_M) controller.goToMenu();
@@ -49,15 +51,40 @@ public class KeyboardInput extends KeyAdapter {
         }
     }
 
+    /** Up/Down move the focus, Enter/Space press it. False if the key was not used. */
+    private boolean navigate(int key) {
+        switch (key) {
+            case KeyEvent.VK_UP:    controller.moveFocus(-1); return true;
+            case KeyEvent.VK_DOWN:  controller.moveFocus(1);  return true;
+            case KeyEvent.VK_ENTER:
+            case KeyEvent.VK_SPACE: return controller.activateFocused();
+            default:                return false;
+        }
+    }
+
     private void menuKey(KeyEvent e) {
-        if (e.getKeyCode() == KeyEvent.VK_S) {
+        int key = e.getKeyCode();
+        if (key == KeyEvent.VK_S) {
             controller.openSettings();
             return;
+        }
+        if (controller.isTabFocused()) {
+            Direction d = directionFor(key);
+            if (d == Direction.LEFT) {
+                controller.switchMenuTab(-1);
+                return;
+            }
+            if (d == Direction.RIGHT) {
+                controller.switchMenuTab(1);
+                return;
+            }
         }
         int index = numberIndex(e);
         if (index >= 0 && index < GameModes.ALL.size()) {
             controller.chooseMode(GameModes.ALL.get(index));
+            return;
         }
+        navigate(key);
     }
 
     /** Keys of the Endless modifiers popup and the Challenge difficulty popup. */
@@ -76,9 +103,11 @@ public class KeyboardInput extends KeyAdapter {
             ChallengeDifficulty[] levels = ChallengeDifficulty.values();
             int index = numberIndex(e);
             if (index >= 0 && index < levels.length) controller.startChallenge(levels[index]);
+            else navigate(key);
             return;
         }
 
+        if (navigate(key)) return;
         switch (key) {
             case KeyEvent.VK_N: controller.toggleNemesis(); break;
             case KeyEvent.VK_P: controller.togglePortals(); break;
@@ -114,23 +143,25 @@ public class KeyboardInput extends KeyAdapter {
         if (key == KeyEvent.VK_ESCAPE) controller.resumeGame();
         else if (key == KeyEvent.VK_S) controller.openSettings();
         else if (key == KeyEvent.VK_M) controller.goToMenu();
+        else navigate(key);
     }
 
     private void settingsKey(int key) {
-        switch (key) {
-            case KeyEvent.VK_R:
-                controller.resetSettings();
-                break;
-            case KeyEvent.VK_ESCAPE:
-            case KeyEvent.VK_BACK_SPACE:
-                controller.closeSettings();
-                break;
-            default:
-                Direction d = directionFor(key);
-                if (d == Direction.UP) controller.moveSettingsFocus(-1);
-                else if (d == Direction.DOWN) controller.moveSettingsFocus(1);
-                else if (d == Direction.LEFT) controller.adjustSetting(-1);
-                else if (d == Direction.RIGHT) controller.adjustSetting(1);
+        if (key == KeyEvent.VK_R) {
+            controller.resetSettings();
+        } else if (key == KeyEvent.VK_ESCAPE || key == KeyEvent.VK_BACK_SPACE) {
+            controller.closeSettings();
+        } else if (!navigate(key)) {
+            Direction d = directionFor(key);   // W/S also move the focus here
+            if (d == Direction.UP) controller.moveFocus(-1);
+            else if (d == Direction.DOWN) controller.moveFocus(1);
+            else if (d == Direction.LEFT) {
+                if (controller.isTabFocused()) controller.switchMenuTab(-1);
+                else controller.adjustSetting(-1);
+            } else if (d == Direction.RIGHT) {
+                if (controller.isTabFocused()) controller.switchMenuTab(1);
+                else controller.adjustSetting(1);
+            }
         }
     }
 

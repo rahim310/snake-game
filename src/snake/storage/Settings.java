@@ -2,6 +2,7 @@ package snake.storage;
 
 import java.io.IOException;
 import java.util.Properties;
+import javax.swing.Timer;
 
 /** Sound volume, game speed, arena shrink pace and AI difficulty, kept across restarts. */
 public final class Settings {
@@ -24,17 +25,24 @@ public final class Settings {
     private static final int DEFAULT_SHRINK_MS = 5000;
     private static final int DEFAULT_AI_LEVEL = 3;
     private static final int MIN_DELAY_MS = 20;
+    private static final int SAVE_DELAY_MS = 400;
 
     // One entry per AI level. The scale is how often the AI errs, in percent of normal.
     private static final String[] AI_NAMES = { "Very easy", "Easy", "Normal", "Hard", "Expert" };
     private static final int[] AI_MISTAKE_SCALE = { 140, 120, 100, 50, 0 };
+
+    private static final Timer SAVE_TIMER = new Timer(SAVE_DELAY_MS, e -> flush());
+    private static boolean dirty;
 
     private static int volume = DEFAULT_VOLUME;
     private static int speed = DEFAULT_SPEED;
     private static int shrinkMs = DEFAULT_SHRINK_MS;
     private static int aiLevel = DEFAULT_AI_LEVEL;
 
-    static { load(); }
+    static {
+        SAVE_TIMER.setRepeats(false);
+        load();
+    }
 
     public static int getVolume() { return volume; }
 
@@ -83,7 +91,18 @@ public final class Settings {
         return Math.max(MIN_DELAY_MS, Math.round(ms * 100f / speed));
     }
 
+    /** Schedules a write. Key repeat and dragging turn into a single write. */
     public static void save() {
+        dirty = true;
+        SAVE_TIMER.restart();
+    }
+
+    /** Writes right now if a write is pending. */
+    public static void flush() {
+        SAVE_TIMER.stop();
+        if (!dirty) return;
+        dirty = false;
+
         Properties p = new Properties();
         p.setProperty(VOLUME_KEY, String.valueOf(volume));
         p.setProperty(SPEED_KEY, String.valueOf(speed));

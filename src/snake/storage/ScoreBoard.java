@@ -10,6 +10,8 @@ public class ScoreBoard {
     private final Properties bests = new Properties();
     private String key = "";
     private int score;
+    private int bestAtStart;   // the saved best when this game began
+    private boolean dirty;     // a new best is waiting to be written
 
     public ScoreBoard() {
         try {
@@ -25,16 +27,26 @@ public class ScoreBoard {
         return PropertiesFile.getInt(bests, key, 0);
     }
 
+    /** True if this game set a new best, even if the score dropped afterwards (poison). */
+    public boolean isNewBest() { return getBest() > bestAtStart; }
+
     public void reset(String key) {
         this.key = key;
         score = 0;
+        bestAtStart = getBest();
     }
 
     public void add(int points) {
         score += points;
         if (score > getBest()) {
             bests.setProperty(key, String.valueOf(score));
-            file.save(bests);
+            dirty = true;   // written later, not on every apple
         }
+    }
+
+    public void saveIfNeeded() {
+        if (!dirty) return;
+        file.save(bests);
+        dirty = false;
     }
 }

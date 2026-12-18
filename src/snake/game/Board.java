@@ -2,10 +2,13 @@ package snake.game;
 
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import snake.core.Direction;
 import snake.core.Grid;
 import snake.core.Layout;
 import snake.core.Snake;
@@ -82,5 +85,35 @@ final class Board {
             }
         }
         return free;
+    }
+
+    /**
+     * Cells a snake could walk to from start without crossing a rock or the wall.
+     * Snakes, food and portals are ignored. blocked (may be null) is treated as a rock.
+     */
+    boolean[] reachable(Point start, Point blocked) {
+        boolean[] seen = new boolean[Grid.CELLS];
+        Deque<Point> queue = new ArrayDeque<>();
+        seen[Grid.index(start)] = true;
+        queue.add(start);
+        while (!queue.isEmpty()) {
+            Point p = queue.poll();
+            for (Direction d : Direction.values()) {
+                Point n = Grid.step(p, d, wrap);
+                if (!Grid.inBounds(n) || seen[Grid.index(n)]) continue;
+                if (!arena.contains(n) || obstacles.contains(n) || n.equals(blocked)) continue;
+                seen[Grid.index(n)] = true;
+                queue.add(n);
+            }
+        }
+        return seen;
+    }
+
+    static int count(boolean[] cells) {
+        int n = 0;
+        for (boolean c : cells) {
+            if (c) n++;
+        }
+        return n;
     }
 }

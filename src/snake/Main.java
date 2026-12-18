@@ -1,5 +1,7 @@
 package snake;
 
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import javax.swing.JFrame;
@@ -13,6 +15,10 @@ public class Main {
             JFrame frame = new JFrame("Snake");
             GamePanel panel = new GamePanel();
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+            frame.addWindowListener(new WindowAdapter() {
+                @Override
+                public void windowClosing(WindowEvent e) { panel.saveAll(); }
+            });
             setIcon(frame);
             frame.add(panel);
             frame.pack();

@@ -9,7 +9,10 @@ import snake.mode.ChallengeDifficulty;
 import snake.mode.GameMode;
 import snake.mode.GameModes;
 import snake.mode.Modifiers;
+import snake.storage.Settings;
+import snake.ui.MenuButton;
 import snake.ui.Popup;
+import snake.ui.Slider;
 
 /** State transitions and the game loop. */
 public class GameController {
@@ -61,7 +64,21 @@ public class GameController {
         onChange.run();
     }
 
+    /** Writes whatever is still waiting to be saved. */
+    public void saveAll() {
+        game.getScoreBoard().saveIfNeeded();
+        Settings.flush();
+    }
+
+    /** Pauses when the window loses focus, if a game is running. */
+    public void autoPause() {
+        if (state == GameState.PLAYING || state == GameState.COUNTDOWN || state == GameState.READY) {
+            pauseGame();
+        }
+    }
+
     public void goToMenu() {
+        saveAll();
         deathTimer.stop();
         timer.stop();
         countdownTimer.stop();
@@ -77,10 +94,26 @@ public class GameController {
     }
 
     public void selectMenuTab(int tab) {
+        selectMenuTab(tab, false);
+    }
+
+    private void selectMenuTab(int tab, boolean focusTab) {
         if (state != GameState.MENU) return;
+        if (tab == menuTab && pendingMode == null) return;
         menuTab = tab;
         pendingMode = null;
-        screens.showMainMenu(menuTab);
+        screens.showMainMenu(menuTab, focusTab);
+    }
+
+    public boolean isTabFocused() {
+        MenuButton b = popup.getFocused();
+        return b != null && b.kind == MenuButton.Kind.TAB;
+    }
+
+    /** Switches between the Play and Settings tabs and keeps focus on the active tab. */
+    public void switchMenuTab(int direction) {
+        if (state != GameState.MENU || pendingMode != null) return;
+        selectMenuTab(Math.floorMod(menuTab + direction, 2), true);
     }
 
     /** Opens the options popup of a mode, or starts it right away if it has none. */
@@ -159,9 +192,18 @@ public class GameController {
         }
     }
 
-    public void moveSettingsFocus(int direction) {
-        settings.moveFocus(direction);
+    /** Moves the keyboard focus to the next (+1) or previous (-1) button of the open popup. */
+    public void moveFocus(int direction) {
+        popup.moveFocus(direction);
         viewChanged();
+    }
+
+    /** Runs the focused button. False if nothing is focused, or only a slider. */
+    public boolean activateFocused() {
+        MenuButton b = popup.getFocused();
+        if (b == null || b instanceof Slider) return false;
+        b.action.run();
+        return true;
     }
 
     public void adjustSetting(int direction) {
@@ -269,6 +311,7 @@ public class GameController {
         timer.stop();
         state = GameState.GAME_OVER;
         settings.clear();
+        saveAll();
         screens.showGameOver(game, mode);
     }
 
