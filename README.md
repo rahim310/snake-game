@@ -18,7 +18,7 @@ A feature-rich desktop Snake game built in Java (Swing/AWT). It features smooth 
 * **Smooth Rendering:** Sub-cell gliding movement, scrolling body and rotating corner sprites, animated death shakes and explosions, pulsing flag glow, drifting fog-of-war (wrapping seamlessly across edges when Wrap Edges is enabled), a wandering decorative menu snake, and graceful vector fallbacks if any asset is missing.
 * **Smart AI:** BFS-based pathfinding (`Pathfinder`), food-racing Nemesis AI (`RivalAI`) that avoids poison apples and takes opportunistic traps, and territory-evaluating Battle Royale AI (`BattleAI`) with configurable difficulty.
 * **Responsive Controls:** 2-step input buffer for rapid turns (including pre-buffering during the 3-second countdown), full mouse and keyboard navigation across every menu, and automatic pause when the window loses focus.
-* **Async Audio:** Background-loaded `.wav` sound effects with  logarithmic volume scaling.
+* **Async Audio:** Background-loaded `.wav` sound effects with logarithmic volume scaling.
 * **Persistent Storage:** Automatically saves settings (`settings.txt`) and separate high scores for every Endless modifier combination (`best_scores.txt`), flushing on game over, returning to menu, and window close.
 
 ## Game Modes
@@ -118,7 +118,7 @@ Accessible from the **SETTINGS** tab on the main menu. During a game, only **Sou
 | --- | --- | --- | --- | --- |
 | **Sound** | `volume` | `0%` (Muted) – `100%` (`5%`) | `70%` | Previews `swish.wav` on release if changed |
 | **Speed** | `speed` | `50%` – `150%` (`10%`) | `100%` | Scales tick delay (hard floor `20 ms`) |
-| **Arena shrink** | `shrink` | `3.0s` – `15.0s` (`0.4s`) | `5.0s` | Free For All only (real-time, main menu only) |
+| **Arena shrink** | `shrink` | `3.0s` – `15.0s` (`0.1s`) | `5.0s` | Free For All only (real-time, main menu only) |
 | **AI difficulty** | `ai_level` | `1` – `5` (`1`) | `3` (`Normal`) | Free For All only (main menu only) |
 
 **AI difficulty levels (mistake/blunder scale relative to Normal):** `1` Very easy (`140%`), `2` Easy (`120%`), `3` Normal (`100%`), `4` Hard (`50%`), `5` Expert (`0%`).
@@ -129,7 +129,15 @@ Accessible from the **SETTINGS** tab on the main menu. During a game, only **Sou
 
 * **Java Development Kit (JDK) 8** or newer.
 
-### Build & Run
+### Release Archive
+
+Download `snake-v1.0.0.zip` from the Releases page and extract it so `snake.jar` and `assets/` stay in the same folder, then run:
+
+```bash
+java -jar snake.jar
+```
+
+### Build & Run from Source
 
 From the `snake/` project root directory:
 
@@ -149,13 +157,18 @@ javac -d out (Get-ChildItem -Recurse -Filter *.java src | ForEach-Object FullNam
 java -cp out snake.Main
 ```
 
+To package a release zip locally:
+
+```bash
+mkdir -p build/classes dist
+javac -d build/classes $(find src -name "*.java")
+jar --create --file dist/snake.jar --main-class snake.Main -C build/classes .
+cp -R assets dist/assets
+zip -rj dist/snake-v1.0.0.zip dist/snake.jar && zip -r dist/snake-v1.0.0.zip dist/assets
+```
+
 > **Note:** The window is fixed at `664×702` pixels (`20×20` grid of `32 px` cells, plus a `50 px` top HUD bar and `12 px` borders).
 
-## Assets & Fallbacks
-
-* **Sprites (`assets/*.png`):** `background.png`, `icon.png`, `head.png`, `body.png`, `bodyCorner.png`, `tail.png`, `food.png`, `golden_food.png`, `bad_food.png`, `obstacle.png`, `explosion.png`, and `flag.png`. Rival skins (Red, Gold, Purple) are procedurally hue-shifted from the base snake sprites via `SpriteTools.tint` while keeping low-saturation pixels (eyes and outlines) unchanged.
-* **Audio (`assets/*.wav`):** `apple.wav` (eat), `enchanted.wav` (golden apple), `poison.wav` (poison apple), `explosion.wav` (crash/death), `swish.wav` (turn & volume preview), `portal.wav` (teleport), and `victory.wav` (Challenge win).
-* **Discovery & Fallbacks:** `Assets.find` searches `./assets`, `../assets`, and then walks up parent directories from the compiled classes. If any image or `.wav` file is missing or unreadable, a warning is logged to `stderr` and the game falls back to built-in shapes/colors or silence.
 
 ## Project Structure
 
