@@ -9,11 +9,13 @@ import java.nio.file.Paths;
 import java.util.Properties;
 
 final class PropertiesFile {
+    private static final Path DATA_DIR = Paths.get(System.getProperty("user.home"), ".snake");
+
     private final Path path;
     private final String comment;
 
     PropertiesFile(String name, String comment) {
-        this.path = Paths.get(name);
+        this.path = DATA_DIR.resolve(name);
         this.comment = comment;
     }
 
@@ -26,8 +28,11 @@ final class PropertiesFile {
     }
 
     void save(Properties p) {
-        try (OutputStream out = Files.newOutputStream(path)) {
-            p.store(out, comment);
+        try {
+            Files.createDirectories(path.getParent());
+            try (OutputStream out = Files.newOutputStream(path)) {
+                p.store(out, comment);
+            }
         } catch (IOException e) {
             e.printStackTrace();
         }
