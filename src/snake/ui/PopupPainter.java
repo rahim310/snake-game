@@ -9,6 +9,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.Shape;
+import java.awt.Transparency;
 import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.Random;
@@ -28,6 +29,8 @@ final class PopupPainter {
     private static final int LIFT = 2;             // hovered buttons rise by this much
     private static final int INTRO_SLIDE = 12;     // pixels the popup rises while it fades in
     private static final int TITLE_EXTRUDE = 3;
+    private static final int SHADOW_X = 6;         // drop shadow past the box
+    private static final int SHADOW_Y = 8;
 
     private final Font titleFont = new Font("SansSerif", Font.BOLD, 32);
     private final Font infoFont = new Font("SansSerif", Font.BOLD, 20);
@@ -38,6 +41,8 @@ final class PopupPainter {
     private final Font hintFont = new Font("SansSerif", Font.BOLD, 12);
 
     private BufferedImage panelImage;   // textured panel, redrawn only when the size changes
+    private BufferedImage cache;        // the whole popup, redrawn only when its key changes
+    private String cacheKey = "";
 
     /** intro: 0 when the popup has just opened, 1 once it has settled. */
     void paint(Graphics2D g, Rectangle box, String title, String[] info,
@@ -46,12 +51,49 @@ final class PopupPainter {
         g.setColor(DIM);
         g.fillRect(Layout.GRID_X, Layout.GRID_Y, Layout.GRID_W, Layout.GRID_H);
 
+        double sx = g.getTransform().getScaleX();   // keeps text sharp on scaled displays
+        double sy = g.getTransform().getScaleY();
+
+        // show() always makes new buttons, so their identity covers title, info and labels.
+        StringBuilder key = new StringBuilder().append(sx).append(',').append(sy);
+        boolean hopping = false;
+        for (MenuButton b : buttons) {
+            boolean hot = isHot.test(b);
+            hopping |= hot && b.kind == MenuButton.Kind.BUTTON;
+            key.append(';').append(System.identityHashCode(b)).append(hot).append(b.on);
+            if (b instanceof Slider) key.append(((Slider) b).value);
+        }
+        int bob = hopping ? (int) (System.currentTimeMillis() / Popup.HOP_MS % 2) * 2 : 0;
+        String newKey = key.append('|').append(bob).toString();
+
+        if (!newKey.equals(cacheKey)) {
+            cacheKey = newKey;
+            int w = (int) Math.ceil((box.width + SHADOW_X) * sx);
+            int h = (int) Math.ceil((box.height + SHADOW_Y) * sy);
+            if (cache == null || cache.getWidth() != w || cache.getHeight() != h) {
+                cache = g.getDeviceConfiguration().createCompatibleImage(w, h, Transparency.TRANSLUCENT);
+            }
+            Graphics2D c = cache.createGraphics();
+            try {
+                c.setComposite(AlphaComposite.Clear);
+                c.fillRect(0, 0, w, h);
+                c.setComposite(AlphaComposite.SrcOver);
+                c.setRenderingHints(g.getRenderingHints());
+                c.scale(sx, sy);
+                c.translate(-box.x, -box.y);
+                paintContents(c, box, title, info, headers, buttons, isHot, bob);
+            } finally {
+                c.dispose();
+            }
+        }
+
         float eased = 1f - (1f - intro) * (1f - intro) * (1f - intro);
         Graphics2D p = (Graphics2D) g.create();
         try {
-            p.translate(0, Math.round((1f - eased) * INTRO_SLIDE));
+            p.translate(box.x, box.y + Math.round((1f - eased) * INTRO_SLIDE));
+            p.scale(1 / sx, 1 / sy);
             if (eased < 1f) p.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, eased));
-            paintContents(p, box, title, info, headers, buttons, isHot);
+            p.drawImage(cache, 0, 0, null);
         } finally {
             p.dispose();
         }
@@ -59,9 +101,9 @@ final class PopupPainter {
 
     private void paintContents(Graphics2D g, Rectangle box, String title, String[] info,
                                List<PopupLayout.Header> headers, List<MenuButton> buttons,
-                               Predicate<MenuButton> isHot) {
+                               Predicate<MenuButton> isHot, int bob) {
         g.setColor(PANEL_DROP);
-        g.fillRect(box.x + 6, box.y + 8, box.width, box.height);
+        g.fillRect(box.x + SHADOW_X, box.y + SHADOW_Y, box.width, box.height);
         drawPanel(g, box);
 
         int centerX = box.x + box.width / 2;
@@ -84,7 +126,7 @@ final class PopupPainter {
                 case TOGGLE: drawToggle(g, b, hot); break;
                 case TAB:    drawTab(g, b, hot); break;
                 case SLIDER: drawSlider(g, (Slider) b, hot); break;
-                default:     drawButton(g, b, hot); break;
+                default:     drawButton(g, b, hot, bob); break;
             }
         }
     }
@@ -187,7 +229,7 @@ final class PopupPainter {
 
     // ---- buttons -----------------------------------------------------------------------
 
-    private void drawButton(Graphics2D g, MenuButton b, boolean hot) {
+    private void drawButton(Graphics2D g, MenuButton b, boolean hot, int bob) {
         Rectangle r = new Rectangle(b.bounds);
         if (hot) r.translate(0, -LIFT);
 
@@ -214,7 +256,6 @@ final class PopupPainter {
         }
 
         if (hot) {
-            int bob = (int) ((System.currentTimeMillis() / 300) % 2) * 2;   // two-frame hop
             PixelIcons.apple(g, r.x + r.width - 10 - APPLE_W,
                     r.y + (r.height - APPLE_H) / 2 - bob, APPLE_SCALE);
         }

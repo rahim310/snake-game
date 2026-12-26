@@ -43,11 +43,10 @@ public class Renderer {
         SnakeShape shape = new SnakeShape(game.getPortals(), game.isWrap() || menuSnake != null);
         int stepMs = game.getMode().tickDelay(game.getScoreBoard().getScore());
 
-        board.draw(g, game);
+        board.draw(g, game);   // includes the rocks
         if (inGame) hud.draw(g, game);
 
         items.drawPortals(g, game.getPortals());
-        items.drawObstacles(g, game.getObstacles());   // first: the big sprite must not cover food or snakes
         items.drawFoods(g, game.getFoods(), game.getGoldenFoods());
         items.drawBadFoods(g, game.getBadFoods());
         items.drawFlag(g, game.getFlag());

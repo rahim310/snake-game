@@ -14,6 +14,23 @@ final class Pathfinder {
 
     static final int UNREACHED = -1;
 
+    private static final Direction[] DIRS = Direction.values();
+    /** [wrap][cell * 4 + direction] = neighbour index, -1 = off the board. */
+    private static final int[][] NEIGHBOURS = { neighbours(false), neighbours(true) };
+    private static final int[] QUEUE = new int[Grid.CELLS];   // all AI runs on the Swing thread
+
+    private static int[] neighbours(boolean wrap) {
+        int[] table = new int[Grid.CELLS * DIRS.length];
+        for (int cell = 0; cell < Grid.CELLS; cell++) {
+            Point p = new Point(cell % Layout.COLS, cell / Layout.COLS);
+            for (Direction d : DIRS) {
+                Point n = Grid.step(p, d, wrap);
+                table[cell * DIRS.length + d.ordinal()] = Grid.inBounds(n) ? Grid.index(n) : -1;
+            }
+        }
+        return table;
+    }
+
     /** BFS step count from start to every cell, on a board without portals. */
     static int[] distances(boolean[] wall, Point start, boolean wrap) {
         return distances(wall, start, wrap, Collections.<Point[]>emptyList());
@@ -23,24 +40,34 @@ final class Pathfinder {
     static int[] distances(boolean[] wall, Point start, boolean wrap, List<Point[]> portals) {
         int[] dist = new int[Grid.CELLS];
         Arrays.fill(dist, UNREACHED);
-        int[] queue = new int[Grid.CELLS];
-        int head = 0;
-        int tail = 0;
 
+        int[] jump = null;   // where stepping onto a cell really puts you
+        if (!portals.isEmpty()) {
+            jump = new int[Grid.CELLS];
+            for (int i = 0; i < jump.length; i++) jump[i] = i;
+            for (Point[] pair : portals) {
+                int a = Grid.index(pair[0]);
+                int b = Grid.index(pair[1]);
+                jump[a] = b;
+                jump[b] = a;
+            }
+        }
+
+        int[] table = NEIGHBOURS[wrap ? 1 : 0];
         int s = Grid.index(start);
         dist[s] = 0;
-        queue[tail++] = s;
+        QUEUE[0] = s;
+        int tail = 1;
 
-        while (head < tail) {
-            int cur = queue[head++];
-            Point cell = new Point(cur % Layout.COLS, cur / Layout.COLS);
-            for (Direction d : Direction.values()) {
-                Point next = step(cell, d, wrap, portals);
-                if (!Grid.inBounds(next)) continue;
-                int ni = Grid.index(next);
-                if (wall[ni] || dist[ni] != UNREACHED) continue;
-                dist[ni] = dist[cur] + 1;
-                queue[tail++] = ni;
+        for (int head = 0; head < tail; head++) {
+            int cur = QUEUE[head];
+            for (int d = 0; d < DIRS.length; d++) {
+                int n = table[cur * DIRS.length + d];
+                if (n < 0) continue;
+                if (jump != null) n = jump[n];
+                if (wall[n] || dist[n] != UNREACHED) continue;
+                dist[n] = dist[cur] + 1;
+                QUEUE[tail++] = n;
             }
         }
         return dist;

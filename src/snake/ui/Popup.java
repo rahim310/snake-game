@@ -11,6 +11,7 @@ import java.util.List;
 public class Popup {
 
     public static final String[] NO_INFO = new String[0];
+    public static final int HOP_MS = 300;
 
     private static final int INTRO_MS = 140;
 
@@ -54,6 +55,18 @@ public class Popup {
         float intro = Math.min(1f, (System.currentTimeMillis() - shownAt) / (float) INTRO_MS);
         painter.paint(g, box, title, info, headers, buttons,
                 b -> b == hovered || b == dragging || b == focused, intro);
+    }
+
+    public boolean isFadingIn() {
+        return visible && System.currentTimeMillis() - shownAt < INTRO_MS;
+    }
+
+    public boolean hasHoppingApple() {
+        return visible && (hasApple(hovered) || hasApple(focused));
+    }
+
+    private static boolean hasApple(MenuButton b) {
+        return b != null && b.kind == MenuButton.Kind.BUTTON;
     }
 
     public boolean isHovering() { return hovered != null; }

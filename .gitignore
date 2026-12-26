@@ -1,7 +1,3 @@
 .vscode/
-build/
-dist/
 best_scores.txt
 settings.txt
-temp.txt
-README.MD

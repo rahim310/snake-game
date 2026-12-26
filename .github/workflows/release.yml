@@ -1,0 +1,95 @@
+name: Release Windows Builds
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Extract version from tag
+        id: version
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Compile JAR and stage assets
+        run: |
+          rm -rf build dist
+          mkdir -p build/classes build/jpackage-input dist
+          javac --release 8 -d build/classes $(find src -name "*.java")
+          jar --create --file build/jpackage-input/snake.jar --main-class snake.Main -C build/classes .
+          cp -R assets build/jpackage-input/assets
+
+      - name: Build slim runtime with jlink
+        run: |
+          jlink \
+            --add-modules java.desktop \
+            --strip-debug \
+            --no-man-pages \
+            --no-header-files \
+            --compress=zip-6 \
+            --output build/runtime
+
+      - name: Build portable zip and cross-platform JAR zip
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          jpackage \
+            --type app-image \
+            --name "Snake" \
+            --app-version "$VERSION" \
+            --input build/jpackage-input \
+            --main-jar snake.jar \
+            --main-class snake.Main \
+            --runtime-image build/runtime \
+            --icon assets/icon.ico \
+            --dest build/pkg
+
+          powershell -Command "Compress-Archive -Path build/pkg/Snake -DestinationPath dist/Snake-${VERSION}-windows-portable.zip -Force"
+          powershell -Command "Compress-Archive -Path build/jpackage-input/snake.jar,build/jpackage-input/assets -DestinationPath dist/snake-v${VERSION}.zip -Force"
+
+      - name: Build Windows installer (.exe)
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          jpackage \
+            --type exe \
+            --name "Snake" \
+            --app-version "$VERSION" \
+            --input build/jpackage-input \
+            --main-jar snake.jar \
+            --main-class snake.Main \
+            --runtime-image build/runtime \
+            --icon assets/icon.ico \
+            --dest dist \
+            --win-dir-chooser \
+            --win-shortcut \
+            --win-menu
+
+          mv "dist/Snake-${VERSION}.exe" "dist/Snake-${VERSION}-windows-installer.exe"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/Snake-${{ steps.version.outputs.version }}-windows-installer.exe
+            dist/Snake-${{ steps.version.outputs.version }}-windows-portable.zip
+            dist/snake-v${{ steps.version.outputs.version }}.zip

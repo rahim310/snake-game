@@ -50,14 +50,19 @@ final class FogRenderer {
 
     private int cachedFogRadius = -1;
     private BufferedImage holeSprite;
-    private BufferedImage patch;
+
+    // One composed patch per tile: with wrap, up to four tiles contain part of the hole.
+    private BufferedImage[][] patches;
+    private int lastHx;
+    private int lastHy;
+    private boolean lastWrap;
 
     private final int[] xs = new int[4];
     private final int[] ys = new int[4];
     private final float[] headPos = new float[2];
 
     void draw(Graphics2D g, Game game, SnakeShape shape, int stepMs) {
-        updateMist();
+        boolean mistChanged = updateMist();
         ensureHoleSprite(game.getFogRadius());
         if (holeSprite == null) {
             g.drawImage(mist, Layout.GRID_X, Layout.GRID_Y, null);
@@ -74,6 +79,11 @@ final class FogRenderer {
             hy = Math.floorMod(hy, H);
         }
 
+        boolean stale = mistChanged || hx != lastHx || hy != lastHy || wrap != lastWrap;
+        lastHx = hx;
+        lastHy = hy;
+        lastWrap = wrap;
+
         boolean outerX = cut(xs, hx, size, W, wrap);
         boolean outerY = cut(ys, hy, size, H, wrap);
 
@@ -87,8 +97,11 @@ final class FogRenderer {
                 boolean holeX = outerX ? i != 1 : i == 1;
                 boolean holeY = outerY ? j != 1 : j == 1;
                 if (holeX && holeY) {
-                    composePatch(x, y, w, h, hx, hy, wrap);
-                    blit(g, patch, 0, 0, Layout.GRID_X + x, Layout.GRID_Y + y, w, h);
+                    if (patches[i][j] == null) {
+                        patches[i][j] = newImage(Math.min(size, W), Math.min(size, H));
+                    }
+                    if (stale) composePatch(patches[i][j], x, y, w, h, hx, hy, wrap);
+                    blit(g, patches[i][j], 0, 0, Layout.GRID_X + x, Layout.GRID_Y + y, w, h);
                 } else {
                     blit(g, mist, x, y, Layout.GRID_X + x, Layout.GRID_Y + y, w, h);
                 }
@@ -96,7 +109,8 @@ final class FogRenderer {
         }
     }
 
-    private void composePatch(int x, int y, int w, int h, int hx, int hy, boolean wrap) {
+    private void composePatch(BufferedImage patch, int x, int y, int w, int h,
+                              int hx, int hy, boolean wrap) {
         Graphics2D p = patch.createGraphics();
         p.setComposite(AlphaComposite.Src);
         blit(p, mist, x, y, 0, 0, w, h);
@@ -137,9 +151,10 @@ final class FogRenderer {
         return false;
     }
 
-    private void updateMist() {
+    /** Returns true if the mist was rebuilt. */
+    private boolean updateMist() {
         long now = System.nanoTime();
-        if (mistReady && now - mistTime < MIST_INTERVAL_NS) return;
+        if (mistReady && now - mistTime < MIST_INTERVAL_NS) return false;
         mistReady = true;
         mistTime = now;
 
@@ -157,6 +172,7 @@ final class FogRenderer {
                 RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         m.drawImage(low, 0, 0, W, H, null);
         m.dispose();
+        return true;
     }
 
     private void drawPuffs(Graphics2D f) {
@@ -174,14 +190,10 @@ final class FogRenderer {
     private void ensureHoleSprite(int fogRadius) {
         if (fogRadius == cachedFogRadius) return;
         cachedFogRadius = fogRadius;
+        lastHx = Integer.MIN_VALUE;   // forces the patches to be composed again
+        patches = new BufferedImage[3][3];
         float radius = fogRadius * Layout.CELL;
-        if (radius <= 0f) {
-            holeSprite = null;
-            patch = null;
-            return;
-        }
-        holeSprite = makeRadialSprite(radius, HOLE_STOPS, HOLE_COLORS);
-        patch = newImage(Math.min(holeSprite.getWidth(), W), Math.min(holeSprite.getHeight(), H));
+        holeSprite = radius <= 0f ? null : makeRadialSprite(radius, HOLE_STOPS, HOLE_COLORS);
     }
 
     private static BufferedImage newImage(int w, int h) {

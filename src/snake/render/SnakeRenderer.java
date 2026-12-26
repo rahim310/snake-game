@@ -9,7 +9,9 @@ import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import snake.core.Direction;
 import snake.core.Layout;
 import snake.core.Snake;
@@ -19,8 +21,10 @@ import snake.resources.Skin;
 final class SnakeRenderer {
     private SnakeRenderer() {}
 
-    private static final BufferedImage CORNER_BUFFER =
-            new BufferedImage(Layout.CELL, Layout.CELL, BufferedImage.TYPE_INT_ARGB);
+    private static final int DIRECTIONS = Direction.values().length;
+
+    /** Rotated corners, built on first use. Per sprite: one slot per [toAhead][toBehind][shift]. */
+    private static final Map<BufferedImage, BufferedImage[]> CORNER_FRAMES = new HashMap<>();
 
     interface CellPainter {
         void paint(int x, int y);
@@ -161,12 +165,22 @@ final class SnakeRenderer {
             drawAt(g, img, cell);
             return;
         }
+        BufferedImage[] frames = CORNER_FRAMES.computeIfAbsent(img,
+                k -> new BufferedImage[DIRECTIONS * DIRECTIONS * Layout.CELL]);
+        int i = (toAhead.ordinal() * DIRECTIONS + toBehind.ordinal()) * Layout.CELL + shift;
+        if (frames[i] == null) frames[i] = renderCorner(img, toAhead, toBehind, shift);
+        drawAt(g, frames[i], cell);
+    }
+
+    private static BufferedImage renderCorner(BufferedImage img, Direction toAhead,
+                                              Direction toBehind, int shift) {
         int px = (toAhead.dx + toBehind.dx > 0) ? Layout.CELL : 0;
         int py = (toAhead.dy + toBehind.dy > 0) ? Layout.CELL : 0;
         int sign = -(toBehind.dx * toAhead.dy - toBehind.dy * toAhead.dx);
         double angle = sign * (shift / (double) Layout.CELL) * (Math.PI / 2);
 
-        Graphics2D cg = CORNER_BUFFER.createGraphics();
+        BufferedImage frame = new BufferedImage(Layout.CELL, Layout.CELL, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D cg = frame.createGraphics();
         try {
             cg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
             cg.setComposite(AlphaComposite.Src);
@@ -178,7 +192,7 @@ final class SnakeRenderer {
         } finally {
             cg.dispose();
         }
-        drawAt(g, CORNER_BUFFER, cell);
+        return frame;
     }
 
     private static void drawRotated(Graphics2D g, BufferedImage img, int px, int py, double angle) {
