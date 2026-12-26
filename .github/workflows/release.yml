@@ -61,6 +61,8 @@ jobs:
             --main-class snake.Main \
             --runtime-image build/runtime \
             --icon assets/icon.ico \
+            --java-options "-Xms32m" \
+            --java-options "-Xmx128m" \
             --dest build/pkg
 
           powershell -Command "Compress-Archive -Path build/pkg/Snake -DestinationPath dist/Snake-${VERSION}-windows-portable.zip -Force"
@@ -78,6 +80,8 @@ jobs:
             --main-class snake.Main \
             --runtime-image build/runtime \
             --icon assets/icon.ico \
+            --java-options "-Xms32m" \
+            --java-options "-Xmx128m" \
             --dest dist \
             --win-dir-chooser \
             --win-shortcut \
