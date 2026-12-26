@@ -1,5 +1,6 @@
 package snake.control;
 
+import java.awt.Point;
 import javax.swing.Timer;
 import snake.ai.MenuWanderer;
 import snake.core.Direction;
@@ -51,8 +52,27 @@ public final class MenuSnake {
         onChange.run();
     }
 
-    private static Snake create() {
+    private Snake create() {
         int headCol = (Layout.COLS + LENGTH) / 2 - 1;   // centers the body
-        return new Snake(headCol, ROW, LENGTH, Direction.RIGHT);
+        int row = findClearRow(headCol);
+        return new Snake(headCol, row, LENGTH, Direction.RIGHT);
+    }
+
+    private int findClearRow(int headCol) {
+        for (int delta = 0; delta < Layout.ROWS; delta++) {
+            int up = ROW - delta;
+            if (up >= 0 && isClearRow(headCol, up)) return up;
+            int down = ROW + delta;
+            if (delta > 0 && down < Layout.ROWS && isClearRow(headCol, down)) return down;
+        }
+        return ROW;
+    }
+
+    private boolean isClearRow(int headCol, int row) {
+        for (int i = 0; i < LENGTH; i++) {
+            Point p = new Point(headCol - i, row);
+            if (game.getSnake().occupies(p) || game.getFoods().contains(p)) return false;
+        }
+        return true;
     }
 }

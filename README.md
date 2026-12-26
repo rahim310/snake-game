@@ -19,7 +19,7 @@ A feature-rich desktop Snake game built in Java (Swing/AWT). It features smooth 
 - **Smart AI:** BFS-based pathfinding (`Pathfinder`), food-racing Nemesis AI (`RivalAI`) that avoids poison apples and takes opportunistic traps, and territory-evaluating Battle Royale AI (`BattleAI`) with configurable difficulty.
 - **Responsive Controls:** 2-step input buffer for rapid turns (including pre-buffering during the 3-second countdown), full mouse and keyboard navigation across every menu, and automatic pause when the window loses focus.
 - **Async Audio:** Background-loaded `.wav` sound effects with logarithmic volume scaling.
-- **Persistent Storage:** Automatically saves settings (`settings.txt`) and separate high scores for every Endless modifier combination (`best_scores.txt`), flushing on game over, returning to menu, and window close.
+- **Persistent Storage:** Automatically saves settings (`settings.txt`) and separate high scores for every Endless modifier combination (`best_scores.txt`) in `~/.snake/`, flushing on game over, returning to menu, and window close.
 
 ## Game Modes
 
@@ -81,7 +81,7 @@ Accessible from the **SETTINGS** tab on the main menu. During a game, only **Sou
 | --- | --- | --- | --- | --- |
 | **Sound** | `volume` | `0%` (Muted) – `100%` (`5%`) | `70%` | Previews `swish.wav` on release if changed |
 | **Speed** | `speed` | `50%` – `150%` (`10%`) | `100%` | Scales tick delay (hard floor `20 ms`) |
-| **Arena shrink** | `shrink` | `3.0s` – `15.0s` (`0.4s`) | `5.0s` | Free For All only (real-time, main menu only) |
+| **Arena shrink** | `shrink` | `3.0s` – `15.0s` (`0.1s`) | `5.0s` | Free For All only (real-time, main menu only) |
 | **AI difficulty** | `ai_level` | `1` – `5` (`1`) | `3` (`Normal`) | Free For All only (main menu only) |
 
 **AI difficulty levels (mistake/blunder scale relative to Normal):** `1` Very easy (`140%`), `2` Easy (`120%`), `3` Normal (`100%`), `4` Hard (`50%`), `5` Expert (`0%`).
@@ -104,7 +104,7 @@ Unsigned Windows builds may trigger a SmartScreen warning on first launch.
 
 ### Build & Run from Source
 
-From the `snake/` project root directory:
+From the `snake-game/` project root directory:
 
 **Linux / macOS:**
 
@@ -127,7 +127,7 @@ To package a JAR archive locally:
 ```bash
 mkdir -p build/classes dist
 javac -d build/classes $(find src -name "*.java")
-jar --create --file dist/snake.jar --main-class snake.Main -C build/classes .
+jar cfe dist/snake.jar snake.Main -C build/classes .
 cp -R assets dist/assets
 java -jar dist/snake.jar
 ```
@@ -135,7 +135,7 @@ java -jar dist/snake.jar
 ## Project Structure
 
 ```text
-snake/
+snake-game/
 ├── assets/                 # PNG sprites and WAV sound effects
 ├── screenshots/            # Gameplay screenshots for README
 └── src/
@@ -152,4 +152,4 @@ snake/
         └── ui/             # Custom pixel-art Popup, layout/painter, MenuButton, Slider, PixelIcons, PixelStyle
 ```
 
-Runtime files (`best_scores.txt` and `settings.txt`) are generated automatically in the current working directory where `java` is launched.
+Runtime files (`best_scores.txt` and `settings.txt`) are generated automatically in `~/.snake/` (under your home directory).

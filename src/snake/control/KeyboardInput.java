@@ -46,7 +46,8 @@ public class KeyboardInput extends KeyAdapter {
                 else controller.getGame().queueDirection(directionFor(key));   // pre-buffer the first turns
                 break;
             case DYING:
-                if (key == KeyEvent.VK_ESCAPE || key == KeyEvent.VK_M) controller.goToMenu();
+                if (key == KeyEvent.VK_ESCAPE) controller.skipDeath();
+                else if (key == KeyEvent.VK_M) controller.goToMenu();
                 break;
         }
     }

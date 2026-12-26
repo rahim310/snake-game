@@ -57,11 +57,14 @@ public final class Sounds {
 
         Map<Effect, Voices> map = new EnumMap<>(Effect.class);
         for (Effect e : Effect.values()) {
+            Clip[] clips = new Clip[VOICES];
             try {
-                Clip[] clips = new Clip[VOICES];
                 for (int i = 0; i < VOICES; i++) clips[i] = openClip(e.file);
                 map.put(e, new Voices(clips));
             } catch (Exception ex) {
+                for (Clip clip : clips) {
+                    if (clip != null) clip.close();
+                }
                 System.err.println("Could not load " + e.file + " (" + ex.getMessage() + "), playing no sound for it.");
             }
         }

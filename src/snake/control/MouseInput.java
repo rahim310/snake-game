@@ -45,6 +45,7 @@ public class MouseInput extends MouseAdapter {
 
     @Override
     public void mouseReleased(MouseEvent e) {
+        if (!SwingUtilities.isLeftMouseButton(e)) return;
         Slider slider = controller.getPopup().endDrag();
         if (slider != null) {
             slider.action.run();

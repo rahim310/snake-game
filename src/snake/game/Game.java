@@ -200,6 +200,13 @@ public class Game {
         Sounds.play(Sounds.Effect.EXPLOSION);
     }
 
+    public boolean isOpenDirection(Direction d) {
+        if (d == null || d.isOpposite(board.player.getDirection())) return false;
+        Point h = board.player.getHead();
+        Point next = board.wrapped(new Point(h.x + d.dx, h.y + d.dy));
+        return board.arena.contains(next) && !board.obstacles.contains(next);
+    }
+
     public void queueDirection(Direction d) {
         input.add(d, board.player.getDirection());
     }

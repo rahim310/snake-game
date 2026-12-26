@@ -263,7 +263,7 @@ public class GameController {
         state = GameState.PLAYING;
         applySpeed();
         timer.start();
-        game.queueDirection(first);
+        if (game.isOpenDirection(first)) game.queueDirection(first);
         viewChanged();
     }
 
@@ -304,6 +304,10 @@ public class GameController {
         } else {
             endGame();
         }
+    }
+
+    public void skipDeath() {
+        if (state == GameState.DYING) endGame();
     }
 
     private void endGame() {

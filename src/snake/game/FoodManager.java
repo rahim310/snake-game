@@ -13,6 +13,7 @@ final class FoodManager {
     private static final int MIN_SEPARATION = 10;
     private static final int GOLDEN_PERCENT = 10;
     private static final int BAD_PERCENT = 15;
+    private static final int BAD_SAFE_RADIUS = 3;
     private static final int GOLDEN_GROWTH = 2;
     private static final int MIN_OPEN_NEIGHBOURS = 2;   // fewer is a dead end: eating there is fatal
 
@@ -56,8 +57,12 @@ final class FoodManager {
     void maybeSpawnBad() {
         if (random.nextInt(100) >= BAD_PERCENT) return;
 
-        List<Point> free = board.freeCells();
-        if (!free.isEmpty()) board.badFoods.add(randomOf(free));
+        Point head = board.player.getHead();
+        List<Point> safe = new ArrayList<>();
+        for (Point p : board.freeCells()) {
+            if (Grid.chebyshev(p, head, board.wrap) > BAD_SAFE_RADIUS) safe.add(p);
+        }
+        if (!safe.isEmpty()) board.badFoods.add(randomOf(safe));
     }
 
     /** Cells the player can reach and leave again. */
