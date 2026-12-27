@@ -1,6 +1,7 @@
 package snake.game;
 
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -30,6 +31,11 @@ final class FoodManager {
         this.target = target;
     }
 
+    /** From now on fill() adds nothing. */
+    void stopRefilling() {
+        target = 0;
+    }
+
     int target() {
         return target;
     }
@@ -47,11 +53,28 @@ final class FoodManager {
         while (board.foods.size() < target) {
             List<Point> free = usable(board.freeCells());
             if (free.isEmpty()) return;
-
-            Point cell = pickCell(free);
-            board.foods.add(cell);
-            if (random.nextInt(100) < GOLDEN_PERCENT) board.goldenFoods.add(cell);
+            place(free);
         }
+    }
+
+    /** Adds count foods, away from the ring that closes next if possible. */
+    void addWave(int count) {
+        Rectangle inner = new Rectangle(board.arena);
+        inner.grow(-1, -1);
+        for (int i = 0; i < count; i++) {
+            List<Point> free = usable(board.freeCells());
+            if (free.isEmpty()) return;
+
+            List<Point> inside = new ArrayList<>(free);
+            inside.removeIf(p -> !inner.contains(p));
+            place(inside.isEmpty() ? free : inside);
+        }
+    }
+
+    private void place(List<Point> cells) {
+        Point cell = pickCell(cells);
+        board.foods.add(cell);
+        if (random.nextInt(100) < GOLDEN_PERCENT) board.goldenFoods.add(cell);
     }
 
     void maybeSpawnBad() {

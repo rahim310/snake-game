@@ -126,6 +126,9 @@ public class GameController {
         } else if (m.challenge()) {
             pendingMode = m;
             screens.showChallengeOptions(m);
+        } else if (m.battle()) {
+            pendingMode = m;
+            screens.showBattleOptions(m);
         } else {
             startGame(m);
         }
@@ -296,7 +299,12 @@ public class GameController {
         if (game.update()) {
             applySpeed();
             viewChanged();
-        } else if (!game.getDyingSnakes().isEmpty()) {
+            return;
+        }
+        // Recorded here, not in endGame(): leaving during the death animation must not dodge a loss.
+        if (mode.battle()) game.getScoreBoard().recordResult(game.hasWon());
+
+        if (!game.getDyingSnakes().isEmpty()) {
             timer.stop();
             state = GameState.DYING;
             deathTimer.restart();

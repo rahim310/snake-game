@@ -1,6 +1,7 @@
 package snake.game;
 
 import java.awt.Rectangle;
+import snake.storage.Settings;
 
 /** Counts down in real milliseconds, so the speed setting does not affect the pace. */
 final class ArenaShrinker {
@@ -17,7 +18,7 @@ final class ArenaShrinker {
 
     void reset(int intervalMs) {
         this.intervalMs = intervalMs;
-        remainingMs = intervalMs;
+        remainingMs = Settings.getFirstShrinkMs();
     }
 
     boolean canShrink() {

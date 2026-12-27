@@ -88,11 +88,15 @@ public class KeyboardInput extends KeyAdapter {
         navigate(key);
     }
 
-    /** Keys of the Endless modifiers popup and the Challenge difficulty popup. */
+    /** Keys of the three mode popups. */
     private void optionsKey(KeyEvent e) {
         int key = e.getKeyCode();
         if (key == KeyEvent.VK_ESCAPE || key == KeyEvent.VK_BACK_SPACE) {
             controller.closeOptions();
+            return;
+        }
+        if (controller.getPendingMode().battle()) {
+            battleKey(key);
             return;
         }
         if (key == KeyEvent.VK_F) {
@@ -116,6 +120,20 @@ public class KeyboardInput extends KeyAdapter {
             case KeyEvent.VK_ENTER: controller.startGame(controller.getPendingMode()); break;
             default: break;
         }
+    }
+
+    /** Free For All popup: sliders, then Enter starts unless Back is focused. */
+    private void battleKey(int key) {
+        if (navigate(key)) return;
+        if (key == KeyEvent.VK_ENTER) {
+            controller.startGame(controller.getPendingMode());
+            return;
+        }
+        Direction d = directionFor(key);
+        if (d == Direction.UP) controller.moveFocus(-1);
+        else if (d == Direction.DOWN) controller.moveFocus(1);
+        else if (d == Direction.LEFT) controller.adjustSetting(-1);
+        else if (d == Direction.RIGHT) controller.adjustSetting(1);
     }
 
     private void readyKey(int key) {

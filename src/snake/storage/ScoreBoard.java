@@ -3,8 +3,11 @@ package snake.storage;
 import java.io.IOException;
 import java.util.Properties;
 
-/** Current score, and the best score of each mode and toggle combination. */
+/** Current score, the best score of each mode and toggle combination, and the win streaks. */
 public class ScoreBoard {
+    private static final String STREAK_KEY = "ffa_streak";
+    private static final String BEST_STREAK_KEY = "ffa_best_streak";
+
     private final PropertiesFile file =
             new PropertiesFile("best_scores.txt", "Best score per game mode and toggle combination");
     private final Properties bests = new Properties();
@@ -29,6 +32,24 @@ public class ScoreBoard {
 
     /** True if this game set a new best, even if the score dropped afterwards (poison). */
     public boolean isNewBest() { return getBest() > bestAtStart; }
+
+    /** Free For All wins in a row. */
+    public int getStreak() {
+        return PropertiesFile.getInt(bests, STREAK_KEY, 0);
+    }
+
+    public int getBestStreak() {
+        return PropertiesFile.getInt(bests, BEST_STREAK_KEY, 0);
+    }
+
+    /** A win extends the streak, a loss ends it. Written right away. */
+    public void recordResult(boolean won) {
+        int streak = won ? getStreak() + 1 : 0;
+        bests.setProperty(STREAK_KEY, String.valueOf(streak));
+        if (streak > getBestStreak()) bests.setProperty(BEST_STREAK_KEY, String.valueOf(streak));
+        dirty = true;
+        saveIfNeeded();
+    }
 
     public void reset(String key) {
         this.key = key;

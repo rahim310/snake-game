@@ -8,6 +8,7 @@ import java.util.Random;
 import snake.core.Direction;
 import snake.core.Grid;
 import snake.core.Layout;
+import snake.core.Snake;
 
 final class ObstacleManager {
     private static final int EARLY_OBSTACLES = 10;        // one per food for the first 10 foods
@@ -41,7 +42,7 @@ final class ObstacleManager {
         List<Point> candidates = new ArrayList<>();
         for (Point p : board.freeCells()) {
             if (isOnEdge(p) || nextToPortal(p)) continue;   // next to a portal it could box the exit in
-            if (Grid.chebyshev(p, head, board.wrap) > SAFE_RADIUS) candidates.add(p);
+            if (!nearAnyHead(p)) candidates.add(p);
         }
         Collections.shuffle(candidates, random);
 
@@ -52,6 +53,14 @@ final class ObstacleManager {
                 board.obstacles.add(p);
                 return true;
             }
+        }
+        return false;
+    }
+
+    private boolean nearAnyHead(Point p) {
+        if (Grid.chebyshev(p, board.player.getHead(), board.wrap) <= SAFE_RADIUS) return true;
+        for (Snake rival : board.rivals) {
+            if (rival != null && Grid.chebyshev(p, rival.getHead(), board.wrap) <= SAFE_RADIUS) return true;
         }
         return false;
     }

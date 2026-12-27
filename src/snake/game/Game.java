@@ -26,6 +26,9 @@ public class Game {
     private static final int NEMESIS_FOOD = 2;
     private static final int FOG_RADIUS = 6;   // visible cells around the head
     private static final int CHALLENGE_FOG_RADIUS = 5;  // tighter visibility in Challenge
+    private static final int SHRINKS_PER_WAVE = 2;
+    private static final int FOODS_PER_WAVE = 2;
+    private static final int SHRINKS_PER_BODY_SHRINK = 2;
 
     private final ScoreBoard scoreBoard = new ScoreBoard();
     private final InputBuffer input = new InputBuffer();
@@ -42,6 +45,9 @@ public class Game {
     private ChallengeDifficulty challengeDifficulty = ChallengeDifficulty.MEDIUM;
     private int foodsEaten;
     private int steps;
+    private int shrinks;
+    private int bodyShrinkIntervalMs;   // 0 = snakes never shrink over time
+    private int bodyShrinkRemainingMs;
     private int fogRadius;   // 0 = no fog
     private boolean playerAlive;
     private boolean won;
@@ -73,6 +79,9 @@ public class Game {
         placement = 0;
         foodsEaten = 0;
         steps = 0;
+        shrinks = 0;
+        bodyShrinkIntervalMs = mode.shrinkEveryMs() * SHRINKS_PER_BODY_SHRINK;
+        bodyShrinkRemainingMs = bodyShrinkIntervalMs;
         dyingSnakes.clear();
         input.clear();
 
@@ -87,10 +96,14 @@ public class Game {
                 + (wrap ? "+wrap" : "") + (fog ? "+fog" : ""));
 
         if (mode.challenge()) challenge.build(challengeDifficulty);
+        if (mode.battle()) rivals.spawnBattle();
         portals.place();
         obstacles.refill(foodsEaten, mode.startObstacles());
-        for (int i = 0; i < board.rivals.length; i++) rivals.spawn(i);
+        if (!mode.battle()) {
+            for (int i = 0; i < board.rivals.length; i++) rivals.spawn(i);
+        }
         food.fill();
+        if (mode.battle()) food.stopRefilling();   // later food comes from waves and dead snakes
     }
 
     /** Returns false when the game is over. */
@@ -136,13 +149,22 @@ public class Game {
             return false;
         }
 
-        if (shrinker.tick(mode.tickDelay(scoreBoard.getScore())) && crushSnakes()) return false;
+        int elapsedMs = mode.tickDelay(scoreBoard.getScore());
+        if (shrinker.tick(elapsedMs)) {
+            if (crushSnakes()) return false;
+            removeSwallowedFood();
+            if (++shrinks % SHRINKS_PER_WAVE == 0) food.addWave(FOODS_PER_WAVE);
+        }
+        if (tickBodyShrink(elapsedMs)) {
+            shrinkSnakes();
+        }
 
         if (mode.battle() && board.rivals.length > 0 && board.aliveRivals() == 0) {
             won = true;
             return false;
         }
-        return food.target() == 0 || !board.foods.isEmpty();
+        // Battle arenas can run out of food: that must not end the match.
+        return mode.battle() || food.target() == 0 || !board.foods.isEmpty();
     }
 
     private boolean isFatal(Point next, boolean eating) {
@@ -160,9 +182,9 @@ public class Game {
         foodsEaten++;
         board.badFoods.clear();
         food.fill();
-        obstacles.refill(foodsEaten, mode.startObstacles());
+        if (!mode.battle()) obstacles.refill(foodsEaten, mode.startObstacles());
         portals.onFoodEaten();
-        food.maybeSpawnBad();
+        if (!mode.battle()) food.maybeSpawnBad();   // the battle AI knows nothing about poison
     }
 
     private void eatBadFood(Point cell) {
@@ -172,25 +194,64 @@ public class Game {
         scoreBoard.add(-Math.min(POINTS_LOST_BAD_FOOD, scoreBoard.getScore()));
     }
 
-    /** Kills every snake outside the arena. Returns true if the player was one of them. */
+    /** Counts down in real ms from match start, including during the initial arena shrink timer. */
+    private boolean tickBodyShrink(int elapsedMs) {
+        if (bodyShrinkIntervalMs <= 0) return false;
+
+        bodyShrinkRemainingMs -= elapsedMs;
+        if (bodyShrinkRemainingMs > 0) return false;
+
+        bodyShrinkRemainingMs += bodyShrinkIntervalMs;
+        return true;
+    }
+
+    /** Shrinks every living snake by one segment, stopping at {@link Snake#MIN_LENGTH}. */
+    private void shrinkSnakes() {
+        board.player.shrink();
+        for (Snake rival : board.rivals) {
+            if (rival != null) rival.shrink();
+        }
+    }
+
+    /** Removes food now buried under the wall. */
+    private void removeSwallowedFood() {
+        board.foods.removeIf(p -> !board.arena.contains(p));
+        board.goldenFoods.removeIf(p -> !board.arena.contains(p));
+    }
+
+    /**
+     * Cuts off what the wall caught. A snake dies only if it is left shorter than the minimum,
+     * meaning the wall got its head or the segment behind it. Returns true if the player died.
+     */
     private boolean crushSnakes() {
         // Player first: if everybody dies on the same shrink, the player did not outlast them.
-        boolean playerCrushed = isOutsideArena(board.player);
+        int playerLength = safeLength(board.player);
+        boolean playerCrushed = playerLength < Snake.MIN_LENGTH;
         if (playerCrushed) {
             placement = board.aliveRivals() + 1;
             killPlayer(null);
+        } else {
+            board.player.truncate(playerLength);
         }
         for (int i = 0; i < board.rivals.length; i++) {
-            if (board.rivals[i] != null && isOutsideArena(board.rivals[i])) rivals.kill(i, null);
+            Snake rival = board.rivals[i];
+            if (rival == null) continue;
+
+            int length = safeLength(rival);
+            if (length < Snake.MIN_LENGTH) rivals.kill(i, null);
+            else rival.truncate(length);
         }
         return playerCrushed;
     }
 
-    private boolean isOutsideArena(Snake s) {
+    /** Segments, counted from the head, before the first one outside the arena. */
+    private int safeLength(Snake s) {
+        int length = 0;
         for (Point p : s.getBody()) {
-            if (!board.arena.contains(p)) return true;
+            if (!board.arena.contains(p)) break;
+            length++;
         }
-        return false;
+        return length;
     }
 
     private void killPlayer(Direction hitDirection) {

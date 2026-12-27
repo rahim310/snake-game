@@ -7,7 +7,7 @@ import java.util.Deque;
 import java.util.List;
 
 public class Snake {
-    private static final int MIN_LENGTH = 2;   // a head and a tail
+    public static final int MIN_LENGTH = 2;   // a head and a tail
 
     private final Deque<Point> body = new ArrayDeque<>();
     private Direction direction;
@@ -69,6 +69,13 @@ public class Snake {
         } else if (body.size() > MIN_LENGTH) {
             previousTail = body.removeLast();   // the tail glides in from the lost cell
         }
+    }
+
+    /** Keeps the first keep segments and drops the rest. */
+    public void truncate(int keep) {
+        if (keep >= body.size()) return;
+        while (body.size() > keep) body.removeLast();
+        previousTail = null;   // the new tail must not glide in from a cut cell
     }
 
     /** The new head need not touch the old one (portals, wrap). */

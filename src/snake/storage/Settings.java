@@ -4,12 +4,14 @@ import java.io.IOException;
 import java.util.Properties;
 import javax.swing.Timer;
 
-/** Sound volume, game speed, arena shrink pace and AI difficulty, kept across restarts. */
+/** Sound volume, game speed, arena shrink timing and AI difficulty, kept across restarts. */
 public final class Settings {
     private Settings() {}
 
     public static final int MIN_SPEED = 50;
     public static final int MAX_SPEED = 150;
+    public static final int MIN_FIRST_SHRINK_MS = 5000;
+    public static final int MAX_FIRST_SHRINK_MS = 60000;
     public static final int MIN_SHRINK_MS = 3000;
     public static final int MAX_SHRINK_MS = 15000;
     public static final int MIN_AI_LEVEL = 1;
@@ -18,10 +20,12 @@ public final class Settings {
     private static final PropertiesFile FILE = new PropertiesFile("settings.txt", "Snake settings");
     private static final String VOLUME_KEY = "volume";
     private static final String SPEED_KEY = "speed";
+    private static final String FIRST_SHRINK_KEY = "first_shrink";
     private static final String SHRINK_KEY = "shrink";
     private static final String AI_KEY = "ai_level";
     private static final int DEFAULT_VOLUME = 70;
     private static final int DEFAULT_SPEED = 100;
+    private static final int DEFAULT_FIRST_SHRINK_MS = 20000;
     private static final int DEFAULT_SHRINK_MS = 5000;
     private static final int DEFAULT_AI_LEVEL = 3;
     private static final int MIN_DELAY_MS = 20;
@@ -36,6 +40,7 @@ public final class Settings {
 
     private static int volume = DEFAULT_VOLUME;
     private static int speed = DEFAULT_SPEED;
+    private static int firstShrinkMs = DEFAULT_FIRST_SHRINK_MS;
     private static int shrinkMs = DEFAULT_SHRINK_MS;
     private static int aiLevel = DEFAULT_AI_LEVEL;
 
@@ -57,6 +62,14 @@ public final class Settings {
         speed = Math.max(MIN_SPEED, Math.min(MAX_SPEED, percent));
     }
 
+    /** Time before the arena shrinks for the first time. */
+    public static int getFirstShrinkMs() { return firstShrinkMs; }
+
+    public static void setFirstShrinkMs(int ms) {
+        firstShrinkMs = Math.max(MIN_FIRST_SHRINK_MS, Math.min(MAX_FIRST_SHRINK_MS, ms));
+    }
+
+    /** Time between later shrinks. */
     public static int getShrinkMs() { return shrinkMs; }
 
     public static void setShrinkMs(int ms) {
@@ -81,6 +94,7 @@ public final class Settings {
         volume = DEFAULT_VOLUME;
         speed = DEFAULT_SPEED;
         if (includeGameRules) {
+            firstShrinkMs = DEFAULT_FIRST_SHRINK_MS;
             shrinkMs = DEFAULT_SHRINK_MS;
             aiLevel = DEFAULT_AI_LEVEL;
         }
@@ -106,6 +120,7 @@ public final class Settings {
         Properties p = new Properties();
         p.setProperty(VOLUME_KEY, String.valueOf(volume));
         p.setProperty(SPEED_KEY, String.valueOf(speed));
+        p.setProperty(FIRST_SHRINK_KEY, String.valueOf(firstShrinkMs));
         p.setProperty(SHRINK_KEY, String.valueOf(shrinkMs));
         p.setProperty(AI_KEY, String.valueOf(aiLevel));
         FILE.save(p);
@@ -120,6 +135,7 @@ public final class Settings {
         }
         setVolume(PropertiesFile.getInt(p, VOLUME_KEY, DEFAULT_VOLUME));
         setSpeed(PropertiesFile.getInt(p, SPEED_KEY, DEFAULT_SPEED));
+        setFirstShrinkMs(PropertiesFile.getInt(p, FIRST_SHRINK_KEY, DEFAULT_FIRST_SHRINK_MS));
         setShrinkMs(PropertiesFile.getInt(p, SHRINK_KEY, DEFAULT_SHRINK_MS));
         setAiLevel(PropertiesFile.getInt(p, AI_KEY, DEFAULT_AI_LEVEL));
     }

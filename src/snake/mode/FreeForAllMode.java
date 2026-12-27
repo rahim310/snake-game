@@ -6,7 +6,8 @@ public class FreeForAllMode implements GameMode {
 
     private static final int TICK_MS = 180;
     private static final int RIVALS = 3;
-    private static final int OBSTACLES = 20;
+    private static final int OBSTACLES = 10;
+    private static final int FOODS = 4;
 
     @Override
     public String id() { return "ffa"; }
@@ -21,7 +22,7 @@ public class FreeForAllMode implements GameMode {
     public int baseDelay(int score) { return TICK_MS; }
 
     @Override
-    public int foodCount() { return 0; }
+    public int foodCount() { return FOODS; }
 
     @Override
     public int rivalCount() { return RIVALS; }

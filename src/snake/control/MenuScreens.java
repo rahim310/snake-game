@@ -13,7 +13,7 @@ import snake.ui.Popup;
 
 /** Fills the popup for each screen. */
 final class MenuScreens {
-    private static final int MENU_MIN_HEIGHT = 530;   // the settings tab sets the height, the play tab matches it
+    private static final int MENU_MIN_HEIGHT = 458;   // the settings tab sets the height, the play tab matches it
 
     private final GameController controller;
     private final Popup popup;
@@ -109,6 +109,20 @@ final class MenuScreens {
         items.add(new MenuButton("Back", controller::closeOptions).withHint("Esc"));
 
         popup.show(mode.name().toUpperCase(), Popup.NO_INFO, items.toArray(new MenuButton[0]));
+        controller.viewChanged();
+    }
+
+    /** The popup that opens when Free For All is chosen: arena timing. */
+    void showBattleOptions(GameMode mode) {
+        clearToggles();
+
+        List<MenuButton> items = new ArrayList<>();
+        settings.addShrinkTo(items);
+        items.add(new MenuButton("Start", () -> controller.startGame(mode)).withHint("Enter"));
+        items.add(new MenuButton("Back", controller::closeOptions).withHint("Esc"));
+
+        popup.show(mode.name().toUpperCase(), Popup.NO_INFO, items.toArray(new MenuButton[0]));
+        settings.focusFirst();
         controller.viewChanged();
     }
 

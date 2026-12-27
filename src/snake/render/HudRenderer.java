@@ -27,14 +27,14 @@ final class HudRenderer {
         String left;
         String right;
         if (game.getMode().battle()) {
-            left = "Alive: " + game.aliveSnakes() + "/" + game.totalSnakes();
-            right = game.canShrink() ? "Shrink: " + game.getSecondsToShrink() + "s" : "Final arena";
+            left = "Streak: " + game.getScoreBoard().getStreak();
+            right = "Best streak: " + game.getScoreBoard().getBestStreak();
         } else if (game.getMode().challenge()) {
             left = "Steps: " + game.getSteps();
             right = game.getChallengeDifficulty().label();
         } else {
-            left = "Best: " + game.getScoreBoard().getBest();
-            right = "Score: " + game.getScoreBoard().getScore();
+            left = "Score: " + game.getScoreBoard().getScore();
+            right = "Best: " + game.getScoreBoard().getBest();
         }
 
         String mode = game.getMode().name();

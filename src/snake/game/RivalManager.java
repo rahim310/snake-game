@@ -3,6 +3,7 @@ package snake.game;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import snake.ai.BattleAI;
@@ -19,18 +20,31 @@ import snake.storage.Settings;
 final class RivalManager {
     private static final int LENGTH = 3;
     private static final int RESPAWN_TICKS = 20;
-    private static final int SPAWN_MIN_DIST = 6;   // from the player
-    private static final int SPAWN_GAP = 4;        // between rivals
+    private static final int SPAWN_MIN_DIST = 6;          // from the player
+    private static final int SPAWN_GAP = 4;               // between rivals
     private static final int SPAWN_ATTEMPTS = 200;
+    private static final int CORNER_MARGIN = LENGTH - 1;  // keeps the trailing body inside the arena
+    private static final int CORNER_SPAN = 5;             // 5x5 head zone in each corner
     private static final int POINTS_PER_NEMESIS_KILL = 50;
 
     // AI skill. Sloppiness is noise on move scores; the percents are chances per tick.
     private static final int NEMESIS_SLOPPINESS = 66;
     private static final int NEMESIS_MISTAKE_PERCENT = 22;
-    // Free For All at normal difficulty, per slot: red, gold, purple.
-    private static final int[] BATTLE_SLOPPINESS = { 28, 54, 96 };
-    private static final int[] BATTLE_MISTAKE_PERCENT = { 8, 18, 30 };   // random safe move
-    private static final int[] BATTLE_BLUNDER_PERCENT = { 4, 8, 20 };    // random move that can kill
+
+    /*
+     * Free For All profiles at normal difficulty, indexed by rival slot (skin color):
+     *   0 (Red)    - HUNTER:   aggressive cutoff play, looks for traps and ignores most food.
+     *   1 (Gold)   - HOARDER:  rushes apples to grow large and crowd out the late arena.
+     *   2 (Purple) - SURVIVOR: camps the center, avoids heads and edges, outlasts the rest.
+     * Error rates are kept close across slots so each personality reads clearly instead of
+     * being drowned out by random self-kills.
+     */
+    private static final BattleAI.Personality[] BATTLE_PERSONALITIES = {
+            BattleAI.Personality.HUNTER, BattleAI.Personality.HOARDER, BattleAI.Personality.SURVIVOR
+    };
+    private static final int[] BATTLE_SLOPPINESS = { 35, 45, 40 };
+    private static final int[] BATTLE_MISTAKE_PERCENT = { 10, 14, 10 };   // random safe move
+    private static final int[] BATTLE_BLUNDER_PERCENT = { 5, 7, 4 };      // random move that can kill
 
     private final Board board;
     private final FoodManager food;
@@ -116,12 +130,56 @@ final class RivalManager {
     }
 
     void kill(int slot, Direction hitDirection) {
-        if (board.rivals[slot] != null) {
-            dyingSnakes.add(new DyingSnake(board.rivals[slot], slot, hitDirection));
-            Sounds.play(Sounds.Effect.EXPLOSION);
-        }
-        board.rivals[slot] = null;
+        Snake dead = board.rivals[slot];
+        board.rivals[slot] = null;   // before dropping food, so its cells count as free
         respawnTicks[slot] = RESPAWN_TICKS;
+        if (dead == null) return;
+
+        dyingSnakes.add(new DyingSnake(dead, slot, hitDirection));
+        Sounds.play(Sounds.Effect.EXPLOSION);
+        if (mode.battle()) dropFood(dead);
+    }
+
+    /** An apple on every other body cell, starting at the head. */
+    private void dropFood(Snake dead) {
+        boolean drop = true;
+        for (Point p : dead.getBody()) {
+            if (drop && board.isFree(p)) board.foods.add(p);
+            drop = !drop;
+        }
+    }
+
+    /**
+     * Places the player and every battle rival in a random spot inside one of the four corners,
+     * one snake per corner, facing inward toward the arena.
+     */
+    void spawnBattle() {
+        List<Integer> corners = new ArrayList<>();
+        for (int c = 0; c < 4; c++) corners.add(c);
+        Collections.shuffle(corners, random);
+
+        board.player = spawnInCorner(corners.get(0));
+        for (int i = 0; i < board.rivals.length; i++) {
+            board.rivals[i] = spawnInCorner(corners.get((i + 1) % corners.size()));
+        }
+    }
+
+    private Snake spawnInCorner(int corner) {
+        Rectangle arena = board.arena;
+        boolean right = (corner & 1) != 0;
+        boolean bottom = (corner & 2) != 0;
+
+        int col = right
+                ? arena.x + arena.width - 1 - CORNER_MARGIN - random.nextInt(CORNER_SPAN)
+                : arena.x + CORNER_MARGIN + random.nextInt(CORNER_SPAN);
+        int row = bottom
+                ? arena.y + arena.height - 1 - CORNER_MARGIN - random.nextInt(CORNER_SPAN)
+                : arena.y + CORNER_MARGIN + random.nextInt(CORNER_SPAN);
+
+        Direction horizontal = right ? Direction.LEFT : Direction.RIGHT;
+        Direction vertical = bottom ? Direction.UP : Direction.DOWN;
+        Direction facing = random.nextBoolean() ? horizontal : vertical;
+        return new Snake(col, row, LENGTH, facing);
     }
 
     /** Returns false if no good spot was found. */
@@ -210,17 +268,18 @@ final class RivalManager {
                     NEMESIS_SLOPPINESS, NEMESIS_MISTAKE_PERCENT, vision, board.wrap);
         }
 
-        // Battle modes have no portals or bad food, so only obstacles are passed.
+        // Battle modes have no portals or bad food.
         List<Snake> others = new ArrayList<>();
         others.add(board.player);
         for (int j = 0; j < board.rivals.length; j++) {
             if (j != slot && board.rivals[j] != null) others.add(board.rivals[j]);
         }
-        int skill = slot % BATTLE_SLOPPINESS.length;
+        int profile = slot % BATTLE_PERSONALITIES.length;
         int scale = Settings.getAiMistakeScale();
-        return BattleAI.choose(rival, others, board.obstacles, board.arena, arenaShrinks,
-                BATTLE_SLOPPINESS[skill] * scale / 100,
-                BATTLE_MISTAKE_PERCENT[skill] * scale / 100,
-                BATTLE_BLUNDER_PERCENT[skill] * scale / 100);
+        return BattleAI.choose(rival, others, board.foods, board.obstacles, board.arena, arenaShrinks,
+                BATTLE_PERSONALITIES[profile],
+                BATTLE_SLOPPINESS[profile] * scale / 100,
+                BATTLE_MISTAKE_PERCENT[profile] * scale / 100,
+                BATTLE_BLUNDER_PERCENT[profile] * scale / 100);
     }
 }
