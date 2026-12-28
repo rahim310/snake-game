@@ -1,16 +1,12 @@
 package snake.render;
 
 import java.awt.Point;
-import java.awt.image.BufferedImage;
 import java.util.List;
 import snake.core.Direction;
 import snake.core.Grid;
-import snake.resources.Skin;
 
 /** Works out how body cells connect, across wraps and portals. */
 final class SnakeShape {
-    private static final Direction[] CLOCKWISE = { Direction.RIGHT, Direction.DOWN, Direction.LEFT, Direction.UP };
-
     private final List<Point[]> portals;
     private final boolean wrap;
 
@@ -37,25 +33,5 @@ final class SnakeShape {
             }
         }
         return Direction.RIGHT;
-    }
-
-    /** Straight or corner sprite for a middle segment. */
-    BufferedImage bodyImage(Skin skin, Point p, Point ahead, Point behind) {
-        Direction toAhead = linkDirection(p, ahead, true);
-        Direction toBehind = linkDirection(p, behind, false);
-
-        if (skin.bodyCorner != null && !toAhead.isOpposite(toBehind)) {
-            int a = clockwiseIndex(toAhead);
-            int b = clockwiseIndex(toBehind);
-            return skin.bodyCorner[b == (a + 1) % 4 ? a : b];
-        }
-        return skin.body.get(toAhead);
-    }
-
-    private static int clockwiseIndex(Direction d) {
-        for (int i = 0; i < 4; i++) {
-            if (CLOCKWISE[i] == d) return i;
-        }
-        return 0;
     }
 }

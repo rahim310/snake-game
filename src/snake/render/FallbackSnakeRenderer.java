@@ -3,6 +3,7 @@ package snake.render;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.util.List;
 import snake.core.Direction;
 import snake.core.Layout;
@@ -11,6 +12,10 @@ import snake.core.Snake;
 /** Plain squares with eyes, used when a snake sprite is missing. */
 final class FallbackSnakeRenderer {
     private FallbackSnakeRenderer() {}
+
+    private interface CellPainter {
+        void paint(int x, int y);
+    }
 
     static void drawStill(Graphics2D g, Snake snake, List<Point> cells, Color color) {
         g.setColor(color);
@@ -30,9 +35,9 @@ final class FallbackSnakeRenderer {
         Point head = cells.get(0);
         Point neck = cells.get(1);
         Direction headDir = shape.linkDirection(neck, head, true);
-        SnakeRenderer.glide(g, neck, head, headDir, shift,
+        glide(g, neck, head, headDir, shift,
                 (x, y) -> g.fillRect(x, y, Layout.CELL, Layout.CELL));
-        SnakeRenderer.glide(g, neck, head, headDir, shift,
+        glide(g, neck, head, headDir, shift,
                 (x, y) -> drawEyes(g, x, y, snake.getDirection()));
     }
 
@@ -48,9 +53,9 @@ final class FallbackSnakeRenderer {
         Direction moveDir = shape.linkDirection(previous, tail, true);
         Direction toAhead = shape.linkDirection(tail, cells.get(last - 1), true);
         if (moveDir == toAhead) {
-            SnakeRenderer.glide(g, previous, tail, moveDir, shift,
+            glide(g, previous, tail, moveDir, shift,
                     (x, y) -> g.fillRect(x, y, Layout.CELL, Layout.CELL));
-            if (shift < Layout.CELL) g.fill(SnakeRenderer.strip(tail, toAhead, Layout.CELL - shift));
+            if (shift < Layout.CELL) g.fill(strip(tail, toAhead, Layout.CELL - shift));
         } else {
             fillCell(g, tail);
             SnakeRenderer.inCell(g, previous, () -> g.fillRect(
@@ -58,6 +63,27 @@ final class FallbackSnakeRenderer {
                     Layout.cellY(previous.y) + moveDir.dy * shift,
                     Layout.CELL, Layout.CELL));
         }
+    }
+
+    /** Draws the leaving half in from and the entering half in to, so wraps and portals work. */
+    private static void glide(Graphics2D g, Point from, Point to, Direction dir, int shift, CellPainter painter) {
+        SnakeRenderer.inCell(g, from, () -> painter.paint(
+                Layout.cellX(from.x) + dir.dx * shift, Layout.cellY(from.y) + dir.dy * shift));
+        int rest = Layout.CELL - shift;
+        SnakeRenderer.inCell(g, to, () -> painter.paint(
+                Layout.cellX(to.x) - dir.dx * rest, Layout.cellY(to.y) - dir.dy * rest));
+    }
+
+    /** The part of a cell that is depth pixels wide, against one edge. */
+    private static Rectangle strip(Point cell, Direction edge, int depth) {
+        Rectangle r = new Rectangle(Layout.cellX(cell.x), Layout.cellY(cell.y), Layout.CELL, Layout.CELL);
+        switch (edge) {
+            case LEFT:  r.width = depth; break;
+            case RIGHT: r.x += Layout.CELL - depth; r.width = depth; break;
+            case UP:    r.height = depth; break;
+            case DOWN:  r.y += Layout.CELL - depth; r.height = depth; break;
+        }
+        return r;
     }
 
     private static void fillCell(Graphics2D g, Point p) {

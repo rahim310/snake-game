@@ -22,12 +22,11 @@ final class PopupLayout {
     private static final int TAB_H = 34;
     private static final int TAB_GAP = 6;
     private static final int TAB_BELOW_GAP = 16;
-    private static final int TOGGLE_W = 280;
     private static final int TOGGLE_H = 32;
     private static final int TOGGLE_GAP = 8;
     private static final int SECTION_H = 44;
     private static final int SLIDER_H = 60;
-    private static final int SLIDER_PAD = 16;
+    static final int SLIDER_PAD = 16;
     private static final int SLIDER_TRACK_Y = 36;
     private static final int TRACK_H = 10;
 
@@ -69,9 +68,8 @@ final class PopupLayout {
                 continue;
             }
 
-            int w = widthOf(b);
             int h = heightOf(b);
-            b.bounds.setBounds((Layout.PANEL_W - w) / 2, offset, w, h);
+            b.bounds.setBounds((Layout.PANEL_W - BUTTON_W) / 2, offset, BUTTON_W, h);
             offset += h;
             prev = b;
             i++;
@@ -107,10 +105,6 @@ final class PopupLayout {
     private static int gapBetween(MenuButton prev, MenuButton next) {
         if (prev.kind == MenuButton.Kind.TAB) return TAB_BELOW_GAP;
         return next.kind == MenuButton.Kind.TOGGLE ? TOGGLE_GAP : BUTTON_GAP;
-    }
-
-    private static int widthOf(MenuButton b) {
-        return b.kind == MenuButton.Kind.TOGGLE ? TOGGLE_W : BUTTON_W;
     }
 
     private static int heightOf(MenuButton b) {

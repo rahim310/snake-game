@@ -42,7 +42,7 @@ public final class PixelStyle {
     static final Box PANEL = new Box(DARK_GREEN,
             new Color(36, 74, 40), new Color(72, 128, 66), new Color(24, 52, 28));
 
-    // Wood buttons, apple-red primary buttons, leaf-green toggles/tabs/sliders.
+    // Wood buttons, leaf-green toggles/tabs/sliders.
     // A gold outline means "hovered or focused".
     private static final Color WOOD_SHADOW = new Color(96, 62, 34);
     private static final Color GREEN_SHADOW = new Color(16, 36, 20);

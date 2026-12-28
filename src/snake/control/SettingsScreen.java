@@ -1,6 +1,5 @@
 package snake.control;
 
-import java.util.ArrayList;
 import java.util.List;
 import snake.resources.Sounds;
 import snake.storage.Settings;
@@ -16,7 +15,7 @@ final class SettingsScreen {
     private static final int SHRINK_STEP = 100;
 
     private final Popup popup;
-    private final List<Slider> sliders = new ArrayList<>();
+    private Slider firstSlider;
     private Slider sound;
     private Slider speed;
     private Slider difficulty;
@@ -27,7 +26,7 @@ final class SettingsScreen {
     }
 
     void clear() {
-        sliders.clear();
+        firstSlider = null;
         sound = null;
         speed = null;
         difficulty = null;
@@ -72,12 +71,12 @@ final class SettingsScreen {
     }
 
     private void add(List<MenuButton> items, Slider slider) {
-        sliders.add(slider);
+        if (firstSlider == null) firstSlider = slider;
         items.add(slider);
     }
 
     void focusFirst() {
-        if (!sliders.isEmpty()) popup.setFocused(sliders.get(0));
+        if (firstSlider != null) popup.setFocused(firstSlider);
     }
 
     /** Left/Right on the focused slider. Does nothing if another button has the focus. */

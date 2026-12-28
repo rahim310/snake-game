@@ -75,7 +75,6 @@ final class MenuScreens {
 
     /** The popup that opens when Endless is chosen. */
     void showModifierOptions(GameMode mode) {
-        clearToggles();
         nemesis = MenuButton.toggle("Nemesis", modifiers.isNemesis(), controller::toggleNemesis)
                 .withHint("N").withSection("MODIFIERS");
         portals = MenuButton.toggle("Portals", modifiers.isPortals(), controller::togglePortals).withHint("P");

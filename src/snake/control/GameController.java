@@ -84,7 +84,6 @@ public class GameController {
         countdownTimer.stop();
         game.reset(GameModes.ALL.get(0), MENU_MODIFIERS);
         state = GameState.MENU;
-        menuSnake.stop();
         menuSnake.start();
         pauseSettingsOpen = false;
         awaitingInput = false;
@@ -116,7 +115,7 @@ public class GameController {
         selectMenuTab(Math.floorMod(menuTab + direction, 2), true);
     }
 
-    /** Opens the options popup of a mode, or starts it right away if it has none. */
+    /** Opens the options popup of a mode. */
     public void chooseMode(GameMode m) {
         if (state != GameState.MENU) return;
 
@@ -129,8 +128,6 @@ public class GameController {
         } else if (m.battle()) {
             pendingMode = m;
             screens.showBattleOptions(m);
-        } else {
-            startGame(m);
         }
     }
 

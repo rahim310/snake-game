@@ -73,7 +73,7 @@ public final class BattleAI {
                                    Rectangle arena, boolean arenaShrinks, Personality personality,
                                    int sloppiness, int mistakeChance, int blunderChance) {
         boolean[] wall = buildWalls(self, others, obstacles, arena);
-        boolean[] soon = wall.clone();   // for planning only, never for legality
+        boolean[] soon = arenaShrinks ? wall.clone() : wall;   // for planning only, never for legality
         if (arenaShrinks) markRing(soon, arena);
 
         Point head = self.getHead();
@@ -140,7 +140,7 @@ public final class BattleAI {
         soon[ni] = true;
 
         int[] mine = Pathfinder.distances(soon, next, false);
-        int hardReach = Pathfinder.countReached(Pathfinder.distances(wall, next, false));
+        int hardReach = Pathfinder.countReached(arenaShrinks ? Pathfinder.distances(wall, next, false) : mine);
         int[][] theirs = new int[others.size()][];
         for (int k = 0; k < theirs.length; k++) {
             theirs[k] = Pathfinder.distances(soon, others.get(k).getHead(), false);

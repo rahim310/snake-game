@@ -329,13 +329,7 @@ public class Game {
     /** 1 = best. Only meaningful once the player died. */
     public int getPlacement() { return placement; }
 
-    public int aliveSnakes() { return (playerAlive ? 1 : 0) + board.aliveRivals(); }
-
     public int totalSnakes() { return 1 + board.rivals.length; }
-
-    public boolean canShrink() { return shrinker.canShrink(); }
-
-    public int getSecondsToShrink() { return shrinker.secondsLeft(); }
 
     public boolean isShrinkWarning() { return shrinker.isWarning(); }
 }

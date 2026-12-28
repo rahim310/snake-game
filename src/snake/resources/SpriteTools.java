@@ -29,15 +29,6 @@ final class SpriteTools {
         return out;
     }
 
-    static BufferedImage rotate(BufferedImage src, double angle) {
-        BufferedImage out = blank(src.getWidth(), src.getHeight());
-        Graphics2D g = out.createGraphics();
-        g.rotate(angle, src.getWidth() / 2.0, src.getHeight() / 2.0);
-        g.drawImage(src, 0, 0, null);
-        g.dispose();
-        return out;
-    }
-
     /** Shifts every saturated pixel to the given hue. */
     static BufferedImage tint(BufferedImage src, float hue) {
         if (src == null) return null;

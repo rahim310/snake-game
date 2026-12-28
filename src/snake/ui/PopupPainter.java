@@ -19,7 +19,6 @@ import snake.core.Layout;
 final class PopupPainter {
 
     private static final int BADGE_H = 20;
-    private static final int SLIDER_PAD = 16;
     private static final int APPLE_SCALE = 2;
     private static final int APPLE_W = PixelIcons.width(PixelIcons.APPLE, APPLE_SCALE);
     private static final int APPLE_H = PixelIcons.height(PixelIcons.APPLE, APPLE_SCALE);
@@ -321,9 +320,9 @@ final class PopupPainter {
 
         g.setFont(toggleFont);
         int baseline = r.y + 24;
-        drawShadowed(g, s.label, r.x + SLIDER_PAD, baseline, TITLE_TEXT, DARK_GREEN, 1);
+        drawShadowed(g, s.label, r.x + PopupLayout.SLIDER_PAD, baseline, TITLE_TEXT, DARK_GREEN, 1);
         String value = s.valueText();
-        int valueX = r.x + r.width - SLIDER_PAD - g.getFontMetrics().stringWidth(value);
+        int valueX = r.x + r.width - PopupLayout.SLIDER_PAD - g.getFontMetrics().stringWidth(value);
         drawShadowed(g, value, valueX, baseline, GOLD, DARK_GREEN, 1);
 
         Rectangle t = s.track;

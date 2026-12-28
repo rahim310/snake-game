@@ -13,7 +13,9 @@ public class Snake {
     private Direction direction;
     private int growPending;
     private Point previousTail;   // for smooth drawing
+    private Point tailCameFrom;   // the last cell the tail left, kept while growing
     private long movedAt;         // nanoTime of the last step, 0 = never moved
+    private Point olderTail;   // the cell the tail left before tailCameFrom
 
     public Snake(int headCol, int headRow, int length) {
         this(headCol, headRow, length, Direction.RIGHT);
@@ -42,12 +44,17 @@ public class Snake {
 
     public Iterable<Point> getBody() { return body; }
 
+    public Point getOlderTail() { return olderTail; }
+
     /** A copy of the body, head first. */
     public List<Point> cells() { return new ArrayList<>(body); }
 
     public int length() { return body.size(); }
 
     public Point getPreviousTail() { return previousTail; }
+
+    /** Null if the tail has not moved yet, or was just cut. */
+    public Point getTailCameFrom() { return tailCameFrom; }
 
     /** 0 = the last step has just started, 1 = it is fully drawn. */
     public float stepProgress(int stepMs) {
@@ -67,7 +74,9 @@ public class Snake {
         if (growPending > 0) {
             growPending--;
         } else if (body.size() > MIN_LENGTH) {
-            previousTail = body.removeLast();   // the tail glides in from the lost cell
+            previousTail = body.removeLast();
+            olderTail = tailCameFrom;
+            tailCameFrom = previousTail;
         }
     }
 
@@ -76,6 +85,8 @@ public class Snake {
         if (keep >= body.size()) return;
         while (body.size() > keep) body.removeLast();
         previousTail = null;   // the new tail must not glide in from a cut cell
+        tailCameFrom = null;
+        olderTail = null;
     }
 
     /** The new head need not touch the old one (portals, wrap). */
@@ -85,7 +96,8 @@ public class Snake {
         if (growPending > 0) {
             growPending--;
         } else {
-            body.removeLast();
+            olderTail = tailCameFrom;
+            tailCameFrom = body.removeLast();
         }
         movedAt = System.nanoTime();
     }

@@ -26,7 +26,7 @@ public final class MenuWanderer {
         }
         options.add(Direction.RIGHT);
         for (Direction d : new Direction[] { Direction.UP, Direction.DOWN }) {
-            if (!d.isOpposite(current)) options.add(d);
+            if (!d.isOpposite(current) && !options.contains(d)) options.add(d);
         }
 
         for (Direction d : options) {

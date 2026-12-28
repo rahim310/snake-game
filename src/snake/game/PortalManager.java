@@ -96,8 +96,12 @@ final class PortalManager {
             if (previous != null && Grid.manhattan(previous, p, board.wrap) != 1) return true;
             previous = p;
         }
-        // The tail is still drawn gliding out of the portal for one more step.
-        Point oldTail = snake.getPreviousTail();
-        return oldTail != null && Grid.manhattan(previous, oldTail, board.wrap) > 1;
+        // The tail is still drawn gliding out of the portal, bent by the cells it left before.
+        for (Point left : new Point[] { snake.getTailCameFrom(), snake.getOlderTail() }) {
+            if (left == null) break;
+            if (Grid.manhattan(previous, left, board.wrap) > 1) return true;
+            previous = left;
+        }
+        return false;
     }
 }

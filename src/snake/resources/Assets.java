@@ -33,14 +33,13 @@ public class Assets {
         BufferedImage head = loadCell("head.png");
         BufferedImage body = loadCell("body.png");
         BufferedImage tail = loadCell("tail.png");
-        BufferedImage corner = loadCell("bodyCorner.png");
 
-        player = new Skin(head, body, tail, corner);
+        player = new Skin(head, body, tail);
         rivals = new Skin[RIVAL_HUES.length];
         for (int i = 0; i < rivals.length; i++) {
             float hue = RIVAL_HUES[i];
             rivals[i] = new Skin(SpriteTools.tint(head, hue), SpriteTools.tint(body, hue),
-                    SpriteTools.tint(tail, hue), SpriteTools.tint(corner, hue));
+                    SpriteTools.tint(tail, hue));
         }
     }
 

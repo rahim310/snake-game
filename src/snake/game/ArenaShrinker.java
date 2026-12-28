@@ -25,10 +25,6 @@ final class ArenaShrinker {
         return intervalMs > 0 && arena.width > MIN_SIZE && arena.height > MIN_SIZE;
     }
 
-    int secondsLeft() {
-        return (int) Math.ceil(remainingMs / 1000.0);
-    }
-
     boolean isWarning() {
         return canShrink() && remainingMs <= WARNING_MS;
     }

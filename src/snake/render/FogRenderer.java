@@ -64,10 +64,6 @@ final class FogRenderer {
     void draw(Graphics2D g, Game game, SnakeShape shape, int stepMs) {
         boolean mistChanged = updateMist();
         ensureHoleSprite(game.getFogRadius());
-        if (holeSprite == null) {
-            g.drawImage(mist, Layout.GRID_X, Layout.GRID_Y, null);
-            return;
-        }
 
         float[] head = headCenter(game.getSnake(), game.isPlayerAlive(), shape, stepMs);
         int size = holeSprite.getWidth();
@@ -192,8 +188,7 @@ final class FogRenderer {
         cachedFogRadius = fogRadius;
         lastHx = Integer.MIN_VALUE;   // forces the patches to be composed again
         patches = new BufferedImage[3][3];
-        float radius = fogRadius * Layout.CELL;
-        holeSprite = radius <= 0f ? null : makeRadialSprite(radius, HOLE_STOPS, HOLE_COLORS);
+        holeSprite = makeRadialSprite(fogRadius * Layout.CELL, HOLE_STOPS, HOLE_COLORS);
     }
 
     private static BufferedImage newImage(int w, int h) {
