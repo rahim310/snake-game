@@ -2,52 +2,64 @@ package snake.ai;
 
 import java.awt.Point;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import snake.core.Direction;
 import snake.core.Grid;
+import snake.core.Layout;
 import snake.core.Snake;
 
-/** Nemesis AI: races the player for food, never hunts it on purpose. */
+/**
+ * Nemesis AI, about as skilled as Free For All on Hard. A mix of two roles:
+ *   the hoarder  - goes hard for food, and golden food is worth a detour
+ *   the survivor - wants open space, keeps off walls and heads, doesn't fight over food
+ *
+ * Priorities: stay alive, then eat, then keep out of the player's way. It never tries to
+ * block, trap or cut off the player.
+ */
 public final class RivalAI {
     private RivalAI() {}
 
     private static final Random RANDOM = new Random();
 
-    private static final int FAR = 40;                     // distance of an unreachable food
-    private static final int FOOD_W = 20;
-    private static final int EAT_BONUS = 500;
-    private static final int GOLDEN_EAT_BONUS = 1000;
-    private static final int GOLDEN_PRIORITY = 8;          // cells of detour a golden food is worth
-    private static final int GOLDEN_CONTEST_COUNT = 2;     // a golden food counts as this many
-    private static final int BLOCK_W = 5;                  // per step added to the player's path to food
-    private static final int BLOCK_CAP = 15;
-    private static final int CONTEST_W = 25;               // per food reached before the player
-    private static final int SPACE_W = 1;
-    private static final int SPACE_CAP = 20;               // keep SPACE_W * SPACE_CAP below 2 * FOOD_W
-    private static final int STRAIGHT_BONUS = 1;
-    private static final int EXPLORE_STRAIGHT_BONUS = 25;  // no food in sight
-    private static final int BAD_PENALTY = 5000;           // keep below TRAPPED_PENALTY
-    private static final int TRAPPED_PENALTY = 10000;
-    private static final int KILL_BONUS = 20000;           // 0 disables it
+    // Survival
+    private static final int TRAPPED = -1_000_000;    // not enough room: outweighs everything
+    private static final int BAD_PENALTY = 50_000;    // still better than being trapped
+    private static final int SPARE_ROOM = 1;          // free cells wanted beyond its length
+    private static final int SPACE_W = 2;
+    private static final int SPACE_CAP = 30;
+    private static final int EDGE_W = 4;              // per cell away from a wall
+    private static final int EDGE_CAP = 3;
 
-    /** The board as each snake sees it. */
-    private static final class World {
-        boolean[] rivalWall;    // includes bad food
-        boolean[] playerWall;   // bad food does not kill, so the player can cross it
-        List<Point[]> portals;
-        Set<Point> golden;
-        boolean wrap;
+    // Food
+    private static final int FOOD_W = 20;             // per step closer
+    private static final int FOOD_RANGE = 60;
+    private static final int GOLDEN_PULL = 8;         // cells of detour a golden food is worth
+    private static final int CONTESTED_DIVISOR = 4;   // the player would get there first
 
-        int[] distances(boolean[] wall, Point start) {
-            return Pathfinder.distances(wall, start, wrap, portals);
-        }
+    // Keeping away from the player
+    private static final int[] GAP_PENALTY = { 160, 80, 20 };        // 1, 2, 3 cells from their head
+    private static final int[] LANE_PENALTY = { 600, 120, 60 };      // 1, 2, 3 cells ahead of them
 
-        Point step(Point from, Direction d) {
-            return Pathfinder.step(from, d, wrap, portals);
-        }
-    }
+    // Reaction time: moves before it notices a new food
+    private static final int NOTICE_TICKS = 1;
+
+    // How long each food has been around. By identity: a new food is a new Point.
+    private static Map<Point, Integer> foodAges = new IdentityHashMap<>();
+
+    // Exploring (no food in sight)
+    private static final int EXPLORE_STRAIGHT_BONUS = 25;
+    private static final int EXPLORE_EDGE_W = 30;     // turns early enough to see the middle
+    private static final int EXPLORE_TURN_PERCENT = 10;
+
+    // Hard-level imperfection
+    private static final int STRAIGHT_BONUS = 3;
+    private static final int JITTER = 24;             // about one step of food distance
+    private static final int LATE_PERCENT = 14;       // chance of turning too late when nervous
+    private static final int NERVES = 3;              // nervous when the player's head is this close
 
     /**
      * Null if every move is deadly.
@@ -56,56 +68,88 @@ public final class RivalAI {
      */
     public static Direction choose(Snake rival, Snake player, List<Point> foods, Set<Point> golden,
                                    List<Point> badFoods, Set<Point> obstacles, List<Point[]> portals,
-                                   int sloppiness, int mistakeChance, int vision, boolean wrap) {
-        boolean[] wall = new boolean[Grid.CELLS];
-        for (Point p : obstacles) wall[Grid.index(p)] = true;
-        Pathfinder.markBodyExceptTail(wall, rival);
-        Pathfinder.markBodyExceptTail(wall, player);
-
-        World world = new World();
-        world.portals = portals;
-        world.golden = golden;
-        world.wrap = wrap;
-        world.playerWall = wall.clone();
-        for (Point p : badFoods) wall[Grid.index(p)] = true;
-        world.rivalWall = wall;
-
+                                   int vision, boolean wrap) {
         Point head = rival.getHead();
+        Point playerHead = player.getHead();
+        boolean playerSeen = vision == 0 || canSee(head, playerHead, vision, wrap);
 
-        List<Point> seen = foods;
-        boolean playerSeen = true;
-        if (vision > 0) {
-            seen = new ArrayList<>();
-            for (Point f : foods) {
-                if (canSee(head, f, vision, wrap)) seen.add(f);
-            }
-            playerSeen = canSee(head, player.getHead(), vision, wrap);
+        List<Point> seen = new ArrayList<>();
+        for (Point f : noticed(foods, NOTICE_TICKS)) {
+            if (vision == 0 || canSee(head, f, vision, wrap)) seen.add(f);
         }
 
-        Point playerTail = player.getTail();   // the player already moved, so its tail is still there
-        Point target = pickTarget(world, head, player.getHead(), seen, playerSeen);
+        // Step from which each cell is free, ignoring the rival's own body.
+        int[] base = new int[Grid.CELLS];
+        for (Point p : obstacles) base[Grid.index(p)] = Pathfinder.SOLID;
+        Pathfinder.markBody(base, player, player.getGrowPending() + 1);
+
+        // Only used to tell which food the player would reach first.
+        int[] playerDist = null;
+        List<Point> lane = new ArrayList<>();   // where the player is heading
+        if (playerSeen) {
+            int[] theirs = base.clone();
+            Pathfinder.markBody(theirs, rival, rival.getGrowPending() + 1);
+            playerDist = Pathfinder.perceived(theirs, playerHead, 0, 0, wrap, portals);
+
+            Point p = playerHead;
+            for (int i = 0; i < LANE_PENALTY.length; i++) {
+                p = Pathfinder.step(p, player.getDirection(), wrap, portals);
+                lane.add(p);
+            }
+        }
+
+        // Bad food stops the rival's paths, not the player's.
+        for (Point p : badFoods) base[Grid.index(p)] = Pathfinder.SOLID;
+
+        boolean exploring = vision > 0 && seen.isEmpty();
+        int straight = STRAIGHT_BONUS;
+        if (seen.isEmpty()) {
+            straight = RANDOM.nextInt(100) < EXPLORE_TURN_PERCENT ? 0 : EXPLORE_STRAIGHT_BONUS;
+        }
 
         Direction best = null;
         int bestScore = Integer.MIN_VALUE;
-        List<Direction> legal = new ArrayList<>();   // moves a mistake can pick
 
         for (Direction d : Direction.values()) {
             if (d.isOpposite(rival.getDirection())) continue;
 
-            Point next = world.step(head, d);
-            if (!Grid.inBounds(next) || next.equals(playerTail)) continue;
-
-            boolean bad = badFoods.contains(next);
-            if (!bad && world.rivalWall[Grid.index(next)]) continue;
-            if (rival.hitsBody(next, false)) continue;   // its own tail stays while it is growing
-            if (!bad) legal.add(d);
-
-            int score = evaluate(rival, player, seen, world, next, target, playerSeen);
-            if (bad) score -= BAD_PENALTY;
-            if (d == rival.getDirection()) {
-                score += (target == null) ? EXPLORE_STRAIGHT_BONUS : STRAIGHT_BONUS;
+            Point next = Pathfinder.step(head, d, wrap, portals);
+            if (!Grid.inBounds(next) || obstacles.contains(next) || player.occupies(next)
+                    || rival.hitsBody(next, false)) {
+                continue;
             }
-            if (sloppiness > 0) score += RANDOM.nextInt(sloppiness + 1);
+
+            int growth = rival.getGrowPending();
+            if (foods.contains(next)) growth += golden.contains(next) ? 2 : 1;
+
+            int[] openAt = base.clone();
+            Pathfinder.markBody(openAt, rival, growth);
+            openAt[Grid.index(next)] = rival.length() + growth + 1;
+            int room = Pathfinder.countReached(Pathfinder.flood(openAt, next, 1, wrap, portals));
+            int score = room < rival.length() + growth + SPARE_ROOM
+                    ? TRAPPED + room * 1000
+                    : SPACE_W * Math.min(room, SPACE_CAP);
+            if (badFoods.contains(next)) score -= BAD_PENALTY;
+
+            int[] mine = Pathfinder.perceived(openAt, next, 1,
+                    Pathfinder.penalty(head, d, wrap, portals), wrap, portals);
+            score += FOOD_W * foodValue(seen, golden, mine, playerDist, next);
+
+            if (!wrap) {
+                int edge = Math.min(Math.min(next.x, Layout.COLS - 1 - next.x),
+                        Math.min(next.y, Layout.ROWS - 1 - next.y));
+                score += (exploring ? EXPLORE_EDGE_W : EDGE_W) * Math.min(edge, EDGE_CAP);
+            }
+
+            if (playerSeen) {
+                int gap = Grid.manhattan(next, playerHead, wrap);
+                if (gap >= 1 && gap <= GAP_PENALTY.length) score -= GAP_PENALTY[gap - 1];
+                int ahead = lane.indexOf(next);
+                if (ahead >= 0) score -= LANE_PENALTY[ahead];
+            }
+
+            if (d == rival.getDirection()) score += straight;
+            score += RANDOM.nextInt(JITTER);
 
             if (score > bestScore) {
                 bestScore = score;
@@ -113,8 +157,44 @@ public final class RivalAI {
             }
         }
 
-        if (!legal.isEmpty() && RANDOM.nextInt(100) < mistakeChance) {
-            return legal.get(RANDOM.nextInt(legal.size()));
+        // The human-like mistake: turning too late. Never into the player's head or path.
+        boolean nervous = playerSeen && Grid.manhattan(head, playerHead, wrap) <= NERVES;
+        if (nervous && best != null && best != rival.getDirection() && RANDOM.nextInt(100) < LATE_PERCENT) {
+            Point ahead = Pathfinder.step(head, rival.getDirection(), wrap, portals);
+            if (!ahead.equals(playerHead) && !ahead.equals(lane.get(0))) return rival.getDirection();
+        }
+        return best;
+    }
+
+    /** The foods that have been on the board for longer than the reaction time. */
+    private static List<Point> noticed(List<Point> foods, int delay) {
+        Map<Point, Integer> ages = new IdentityHashMap<>();
+        List<Point> out = new ArrayList<>();
+        for (Point f : foods) {
+            int age = foodAges.getOrDefault(f, 0) + 1;
+            ages.put(f, age);
+            if (age > delay) out.add(f);
+        }
+        foodAges = ages;   // eaten foods drop out
+        return out;
+    }
+
+    /** Higher when a food is near. Food the player would reach first counts for much less. */
+    private static int foodValue(List<Point> foods, Set<Point> golden, int[] mine,
+                                 int[] playerDist, Point next) {
+        int best = 0;
+        for (Point f : foods) {
+            int i = Grid.index(f);
+            boolean eatsNow = f.equals(next);
+            if (!eatsNow && mine[i] == Pathfinder.UNREACHED) continue;
+
+            int value = Math.max(1, FOOD_RANGE - (eatsNow ? 0 : mine[i]));
+            if (golden.contains(f)) value += GOLDEN_PULL;
+            if (!eatsNow && playerDist != null && playerDist[i] != Pathfinder.UNREACHED
+                    && mine[i] > playerDist[i]) {
+                value /= CONTESTED_DIVISOR;
+            }
+            best = Math.max(best, value);
         }
         return best;
     }
@@ -123,109 +203,5 @@ public final class RivalAI {
         int dx = Grid.dx(from, to, wrap);
         int dy = Grid.dy(from, to, wrap);
         return dx * dx + dy * dy <= radius * radius;
-    }
-
-    /**
-     * Of the foods the rival reaches first, the one closest to the player.
-     * If there is none, the one where the player's lead is smallest.
-     * Golden food counts as closer than it is.
-     */
-    private static Point pickTarget(World world, Point rivalHead, Point playerHead,
-                                    List<Point> foods, boolean playerSeen) {
-        int[] dr = world.distances(world.rivalWall, rivalHead);
-        int[] dp = playerSeen ? world.distances(world.playerWall, playerHead) : null;
-
-        Point steal = null;
-        int stealRank = Integer.MAX_VALUE;
-        int stealR = Integer.MAX_VALUE;
-
-        Point contest = null;
-        int contestGap = Integer.MAX_VALUE;
-        int contestR = Integer.MAX_VALUE;
-
-        for (Point f : foods) {
-            int r = dr[Grid.index(f)];
-            if (r == Pathfinder.UNREACHED) continue;
-            int p = playerDistance(dp, f);
-            int pull = world.golden.contains(f) ? GOLDEN_PRIORITY : 0;
-
-            int rank = p - pull;
-            if (r <= p && (rank < stealRank || (rank == stealRank && r < stealR))) {
-                stealRank = rank;
-                stealR = r;
-                steal = f;
-            }
-
-            int gap = r - p - pull;
-            if (gap < contestGap || (gap == contestGap && r < contestR)) {
-                contestGap = gap;
-                contestR = r;
-                contest = f;
-            }
-        }
-        return steal != null ? steal : contest;
-    }
-
-    private static int playerDistance(int[] dp, Point food) {
-        int i = Grid.index(food);
-        return (dp == null || dp[i] == Pathfinder.UNREACHED) ? FAR : dp[i];
-    }
-
-    private static int evaluate(Snake rival, Snake player, List<Point> foods, World world,
-                                Point next, Point target, boolean playerSeen) {
-        int ni = Grid.index(next);
-        boolean rivalWas = world.rivalWall[ni];
-        boolean playerWas = world.playerWall[ni];
-        world.rivalWall[ni] = true;
-        world.playerWall[ni] = true;
-
-        int[] dr = world.distances(world.rivalWall, next);
-        int[] dp = playerSeen ? world.distances(world.playerWall, player.getHead()) : null;
-        int exits = playerSeen ? countExits(player, world) : -1;
-
-        world.rivalWall[ni] = rivalWas;
-        world.playerWall[ni] = playerWas;
-
-        int reach = Pathfinder.countReached(dr);
-        int score = 0;
-
-        if (reach < rival.length()) score -= TRAPPED_PENALTY;
-
-        if (foods.contains(next)) {
-            score += world.golden.contains(next) ? GOLDEN_EAT_BONUS : EAT_BONUS;
-        } else if (target != null && dr[Grid.index(target)] != Pathfinder.UNREACHED) {
-            score -= FOOD_W * dr[Grid.index(target)];
-        } else {
-            score -= FOOD_W * FAR;
-        }
-
-        int playerFood = FAR;
-        int foodsWon = 0;
-        for (Point f : foods) {
-            if (f.equals(next)) continue;
-            int p = playerDistance(dp, f);
-            playerFood = Math.min(playerFood, p);
-            int r = dr[Grid.index(f)];
-            if (r != Pathfinder.UNREACHED && r < p) {
-                foodsWon += world.golden.contains(f) ? GOLDEN_CONTEST_COUNT : 1;
-            }
-        }
-        score += BLOCK_W * Math.min(playerFood, BLOCK_CAP);
-        score += CONTEST_W * foodsWon;
-        score += SPACE_W * Math.min(reach, SPACE_CAP);
-
-        if (exits == 0) score += KILL_BONUS;
-
-        return score;
-    }
-
-    private static int countExits(Snake player, World world) {
-        int exits = 0;
-        for (Direction d : Direction.values()) {
-            if (d.isOpposite(player.getDirection())) continue;
-            Point n = world.step(player.getHead(), d);
-            if (Grid.inBounds(n) && !world.playerWall[Grid.index(n)]) exits++;
-        }
-        return exits;
     }
 }

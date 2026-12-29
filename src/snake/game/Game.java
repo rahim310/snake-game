@@ -98,7 +98,7 @@ public class Game {
         if (mode.challenge()) challenge.build(challengeDifficulty);
         if (mode.battle()) rivals.spawnBattle();
         portals.place();
-        obstacles.refill(foodsEaten, mode.startObstacles());
+        obstacles.refill(foodsEaten, mode.startObstacles(), mode.battle());
         if (!mode.battle()) {
             for (int i = 0; i < board.rivals.length; i++) rivals.spawn(i);
         }
@@ -143,18 +143,19 @@ public class Game {
         }
 
         portals.moveIfDue();
-        if (rivals.update(shrinker.canShrink())) {   // after the player, so they see its new position
+        int elapsedMs = mode.tickDelay(scoreBoard.getScore());
+        if (rivals.update(shrinker.ticksUntilShrink(elapsedMs))) {   // after the player, so they see its new position
             placement = board.aliveRivals() + 2;     // the rival that hit us died too, but it still ranks ahead
             killPlayer(heading);
             return false;
         }
 
-        int elapsedMs = mode.tickDelay(scoreBoard.getScore());
         if (shrinker.tick(elapsedMs)) {
             if (crushSnakes()) return false;
             removeSwallowedFood();
             if (++shrinks % SHRINKS_PER_WAVE == 0) food.addWave(FOODS_PER_WAVE);
         }
+        if (shrinker.earlyWaveDue()) food.addWave(FOODS_PER_WAVE);
         if (tickBodyShrink(elapsedMs)) {
             shrinkSnakes();
         }
@@ -182,7 +183,7 @@ public class Game {
         foodsEaten++;
         board.badFoods.clear();
         food.fill();
-        if (!mode.battle()) obstacles.refill(foodsEaten, mode.startObstacles());
+        if (!mode.battle()) obstacles.refill(foodsEaten, mode.startObstacles(), false);
         portals.onFoodEaten();
         if (!mode.battle()) food.maybeSpawnBad();   // the battle AI knows nothing about poison
     }

@@ -10,7 +10,7 @@ import java.util.Set;
 import snake.core.Layout;
 import snake.resources.Assets;
 
-/** Food, rocks and portals. */
+/** Food, rocks, portals and the Challenge flag. */
 final class ItemRenderer {
     private static final Color FALLBACK_FOOD = new Color(180, 15, 15);
     private static final Color FALLBACK_GOLDEN_FOOD = new Color(251, 218, 51);

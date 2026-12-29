@@ -15,7 +15,7 @@ public class Snake {
     private Point previousTail;   // for smooth drawing
     private Point tailCameFrom;   // the last cell the tail left, kept while growing
     private long movedAt;         // nanoTime of the last step, 0 = never moved
-    private Point olderTail;   // the cell the tail left before tailCameFrom
+    private Point olderTail;      // the cell the tail left before tailCameFrom
 
     public Snake(int headCol, int headRow, int length) {
         this(headCol, headRow, length, Direction.RIGHT);
@@ -40,11 +40,11 @@ public class Snake {
 
     public Point getHead() { return body.peekFirst(); }
 
-    public Point getTail() { return body.peekLast(); }
-
     public Iterable<Point> getBody() { return body; }
 
     public Point getOlderTail() { return olderTail; }
+
+    public int getGrowPending() { return growPending; }
 
     /** A copy of the body, head first. */
     public List<Point> cells() { return new ArrayList<>(body); }

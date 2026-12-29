@@ -15,8 +15,8 @@ import snake.core.Snake;
 import snake.resources.Skin;
 
 /**
- * Sprite snakes, gliding between ticks. The sprites are cut into columns and laid along the
- * snake's path, so the head, body and tail bend around corners instead of rotating.
+ * Sprite snakes, gliding between ticks. The body and tail sprites are cut into columns and laid
+ * along the snake's path so they bend around corners, while the head sits rigid at the front.
  */
 final class SnakeRenderer {
     private SnakeRenderer() {}
@@ -110,9 +110,10 @@ final class SnakeRenderer {
                     follow(g, path.get(k), in[k], out[k], i);
                     g.drawImage(img, 0, -HALF, width, HALF, col, 0, col + width, CELL, null);
                     i += width;
-                } else {   // one column, drawn 2 wide so the curve has no cracks
+                } else {   // one column, drawn 4 px wide so the curve has no cracks
                     follow(g, path.get(k), in[k], out[k], i + 0.5);
-                    g.drawImage(img, -2, -HALF, 2, HALF, col, 0, col + 1, CELL, null);                    i++;
+                    g.drawImage(img, -2, -HALF, 2, HALF, col, 0, col + 1, CELL, null);
+                    i++;
                 }
                 g.setTransform(old);
             }

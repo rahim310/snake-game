@@ -25,7 +25,7 @@ final class PopupPainter {
     private static final int SWITCH_W = 38;
     private static final int SWITCH_H = 18;
     private static final int SWITCH_KNOB = 12;
-    private static final int LIFT = 2;             // hovered buttons rise by this much
+    private static final int LIFT = 2;             // hovered or focused buttons rise by this much
     private static final int INTRO_SLIDE = 12;     // pixels the popup rises while it fades in
     private static final int TITLE_EXTRUDE = 3;
     private static final int SHADOW_X = 6;         // drop shadow past the box

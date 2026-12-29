@@ -12,7 +12,7 @@ public final class Settings {
     public static final int MAX_SPEED = 150;
     public static final int MIN_FIRST_SHRINK_MS = 5000;
     public static final int MAX_FIRST_SHRINK_MS = 60000;
-    public static final int MIN_SHRINK_MS = 3000;
+    public static final int MIN_SHRINK_MS = 2500;
     public static final int MAX_SHRINK_MS = 15000;
     public static final int MIN_AI_LEVEL = 1;
     public static final int MAX_AI_LEVEL = 5;
@@ -25,15 +25,13 @@ public final class Settings {
     private static final String AI_KEY = "ai_level";
     private static final int DEFAULT_VOLUME = 70;
     private static final int DEFAULT_SPEED = 100;
-    private static final int DEFAULT_FIRST_SHRINK_MS = 20000;
+    private static final int DEFAULT_FIRST_SHRINK_MS = 10000;
     private static final int DEFAULT_SHRINK_MS = 5000;
     private static final int DEFAULT_AI_LEVEL = 3;
     private static final int MIN_DELAY_MS = 20;
     private static final int SAVE_DELAY_MS = 400;
 
-    // One entry per AI level. The scale is how often the AI errs, in percent of normal.
     private static final String[] AI_NAMES = { "Very easy", "Easy", "Normal", "Hard", "Expert" };
-    private static final int[] AI_MISTAKE_SCALE = { 140, 120, 100, 50, 0 };
 
     private static final Timer SAVE_TIMER = new Timer(SAVE_DELAY_MS, e -> flush());
     private static boolean dirty;
@@ -84,10 +82,6 @@ public final class Settings {
 
     public static String aiName(int level) {
         return AI_NAMES[level - MIN_AI_LEVEL];
-    }
-
-    public static int getAiMistakeScale() {
-        return AI_MISTAKE_SCALE[aiLevel - MIN_AI_LEVEL];
     }
 
     public static void resetDefaults(boolean includeGameRules) {

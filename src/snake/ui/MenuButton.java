@@ -2,7 +2,7 @@ package snake.ui;
 
 import java.awt.Rectangle;
 
-/** A clickable popup element: button, checkbox toggle, tab or slider. */
+/** A clickable popup element: button, switch toggle, tab or slider. */
 public class MenuButton {
 
     public enum Kind { BUTTON, TOGGLE, TAB, SLIDER }

@@ -27,24 +27,15 @@ final class RivalManager {
     private static final int CORNER_SPAN = 5;             // 5x5 head zone in each corner
     private static final int POINTS_PER_NEMESIS_KILL = 50;
 
-    // AI skill. Sloppiness is noise on move scores; the percents are chances per tick.
-    private static final int NEMESIS_SLOPPINESS = 66;
-    private static final int NEMESIS_MISTAKE_PERCENT = 22;
-
     /*
-     * Free For All profiles at normal difficulty, indexed by rival slot (skin color):
-     *   0 (Red)    - HUNTER:   aggressive cutoff play, looks for traps and ignores most food.
-     *   1 (Gold)   - HOARDER:  rushes apples to grow large and crowd out the late arena.
-     *   2 (Purple) - SURVIVOR: camps the center, avoids heads and edges, outlasts the rest.
-     * Error rates are kept close across slots so each personality reads clearly instead of
-     * being drowned out by random self-kills.
+     * Free For All roles, indexed by rival slot (skin color):
+     *   0 (Red)    - HUNTER:   pressures the player (circles below Hard, cuts off on Hard+, traps on Expert).
+     *   1 (Gold)   - HOARDER:  favours golden apples and clusters of food to grow large.
+     *   2 (Purple) - SURVIVOR: keeps away from heads and edges, and avoids fighting over food.
      */
     private static final BattleAI.Personality[] BATTLE_PERSONALITIES = {
             BattleAI.Personality.HUNTER, BattleAI.Personality.HOARDER, BattleAI.Personality.SURVIVOR
     };
-    private static final int[] BATTLE_SLOPPINESS = { 35, 45, 40 };
-    private static final int[] BATTLE_MISTAKE_PERCENT = { 10, 14, 10 };   // random safe move
-    private static final int[] BATTLE_BLUNDER_PERCENT = { 5, 7, 4 };      // random move that can kill
 
     private final Board board;
     private final FoodManager food;
@@ -71,7 +62,7 @@ final class RivalManager {
     }
 
     /** Returns true if a rival crashed head-on into the player this tick. Game then kills the player. */
-    boolean update(boolean arenaShrinks) {
+    boolean update(int ticksUntilShrink) {
         boolean[] stepped = new boolean[board.rivals.length];   // who already moved this tick
         for (int i = 0; i < board.rivals.length; i++) {
             Snake rival = board.rivals[i];
@@ -82,7 +73,7 @@ final class RivalManager {
                 continue;
             }
 
-            Direction d = chooseMove(i, arenaShrinks);
+            Direction d = chooseMove(i, ticksUntilShrink);
             if (d == null) {   // trapped
                 awardKill(blockerOf(rival));
                 kill(i, rival.getDirection());
@@ -253,33 +244,29 @@ final class RivalManager {
     private void awardKill(Snake killer) {
         if (killer == null) return;
 
-        if (mode.battle()) {
-            killer.grow();
-        } else if (killer == board.player) {
+        if (!mode.battle() && killer == board.player) {
             scoreBoard.add(POINTS_PER_NEMESIS_KILL);
         }
     }
 
-    private Direction chooseMove(int slot, boolean arenaShrinks) {
+    private Direction chooseMove(int slot, int ticksUntilShrink) {
         Snake rival = board.rivals[slot];
         if (!mode.battle()) {
             return RivalAI.choose(rival, board.player, board.foods, board.goldenFoods, board.badFoods,
-                    board.obstacles, board.portals,
-                    NEMESIS_SLOPPINESS, NEMESIS_MISTAKE_PERCENT, vision, board.wrap);
+                board.obstacles, board.portals, vision, board.wrap);
         }
 
         // Battle modes have no portals or bad food.
         List<Snake> others = new ArrayList<>();
         others.add(board.player);
         for (int j = 0; j < board.rivals.length; j++) {
-            if (j != slot && board.rivals[j] != null) others.add(board.rivals[j]);
+            if (j != slot && board.rivals[j] != null) {
+                others.add(board.rivals[j]);
+            }
         }
         int profile = slot % BATTLE_PERSONALITIES.length;
-        int scale = Settings.getAiMistakeScale();
-        return BattleAI.choose(rival, others, board.foods, board.obstacles, board.arena, arenaShrinks,
-                BATTLE_PERSONALITIES[profile],
-                BATTLE_SLOPPINESS[profile] * scale / 100,
-                BATTLE_MISTAKE_PERCENT[profile] * scale / 100,
-                BATTLE_BLUNDER_PERCENT[profile] * scale / 100);
+        return BattleAI.choose(rival, others, board.foods, board.goldenFoods,
+                board.obstacles, board.arena, ticksUntilShrink,
+                BATTLE_PERSONALITIES[profile], Settings.getAiLevel());
     }
 }

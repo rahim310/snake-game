@@ -3,7 +3,7 @@ package snake.mode;
 import java.util.HashSet;
 import java.util.Set;
 
-/** What the player picks before a game: the Endless toggles and the Challenge difficulty. */
+/** What the player picks before a game: mode toggles (including per-mode Fog) and the Challenge difficulty. */
 public class Modifiers {
     private boolean nemesis;   // a rival races you for food
     private boolean portals;

@@ -9,7 +9,7 @@ import snake.core.Snake;
 
 final class PortalManager {
     private static final int START_PAIRS = 1;
-    private static final int MAX_PAIRS = 5;   // Renderer needs this many portal colors
+    private static final int MAX_PAIRS = 5;   // ItemRenderer needs this many portal colors
     private static final int EDGE_MARGIN = 1;
     private static final int MIN_SEPARATION = 8;
     private static final int SAFE_RADIUS = 3;

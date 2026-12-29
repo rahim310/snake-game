@@ -144,7 +144,7 @@ final class MenuScreens {
         popup.show("PAUSED", Popup.NO_INFO,
                 new MenuButton("Resume", controller::resumeGame).withHint("Esc"),
                 new MenuButton("Settings", controller::openSettings).withHint("S"),
-                mainMenuButton());
+                new MenuButton("Main menu", controller::goToMenu).withHint("M"));
         controller.viewChanged();
     }
 
@@ -179,10 +179,6 @@ final class MenuScreens {
                 new MenuButton("Play again", controller::restartGame).withHint("Enter"),
                 new MenuButton("Main menu", controller::goToMenu).withHint("Esc"));
         controller.viewChanged();
-    }
-
-    private MenuButton mainMenuButton() {
-        return new MenuButton("Main menu", controller::goToMenu).withHint("M");
     }
 
     private static String ordinal(int n) {

@@ -16,6 +16,7 @@ final class ObstacleManager {
     private static final int MAX_OBSTACLES = 30;
     private static final int SAFE_RADIUS = 3;
     private static final int EDGE_MARGIN = 1;
+    private static final int CENTER_SAFE_SIZE = 4;
 
     private final Board board;
     private final Random random;
@@ -26,22 +27,23 @@ final class ObstacleManager {
     }
 
     /** Adds obstacles until there are as many as earned, or the mode's minimum. */
-    void refill(int foodsEaten, int minimum) {
+    void refill(int foodsEaten, int minimum, boolean protectCenter) {
         int earned = foodsEaten <= EARLY_OBSTACLES
                 ? foodsEaten
                 : EARLY_OBSTACLES + (foodsEaten - EARLY_OBSTACLES) / FOODS_PER_LATE_OBSTACLE;
         int count = Math.max(minimum, Math.min(MAX_OBSTACLES, earned));
         while (board.obstacles.size() < count) {
-            if (!spawn()) break;
+            if (!spawn(protectCenter)) break;
         }
     }
 
     /** A rock never cuts any cell off from the player. */
-    private boolean spawn() {
+    private boolean spawn(boolean protectCenter) {
         Point head = board.player.getHead();
         List<Point> candidates = new ArrayList<>();
         for (Point p : board.freeCells()) {
             if (isOnEdge(p) || nextToPortal(p)) continue;   // next to a portal it could box the exit in
+            if (protectCenter && isInCenter(p)) continue;
             if (!nearAnyHead(p)) candidates.add(p);
         }
         Collections.shuffle(candidates, random);
@@ -55,6 +57,13 @@ final class ObstacleManager {
             }
         }
         return false;
+    }
+
+    private static boolean isInCenter(Point p) {
+        int minX = (Layout.COLS - CENTER_SAFE_SIZE) / 2;
+        int minY = (Layout.ROWS - CENTER_SAFE_SIZE) / 2;
+        return p.x >= minX && p.x < minX + CENTER_SAFE_SIZE
+                && p.y >= minY && p.y < minY + CENTER_SAFE_SIZE;
     }
 
     private boolean nearAnyHead(Point p) {
